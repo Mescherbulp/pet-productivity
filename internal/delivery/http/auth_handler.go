@@ -1,0 +1,94 @@
+package http
+
+import (
+	"encoding/json"
+	"net/http"
+	"time"
+
+	"github.com/go-chi/chi/v5"
+	"github.com/mescherbulp/pet-productivity/internal/delivery/http/middleware"
+	"github.com/mescherbulp/pet-productivity/internal/domain"
+)
+
+type AuthHandler struct {
+	authUC domain.AuthUseCase
+}
+
+// Конструктор хендлера
+func NewAuthHandler(authUC domain.AuthUseCase) *AuthHandler {
+	return &AuthHandler{authUC: authUC}
+}
+
+// RegisterRoutes привязывает пути к функциям
+func (h *AuthHandler) RegisterRoutes(r chi.Router) {
+	r.Post("/register", h.Register)
+	r.Post("/login", h.Login)
+}
+
+// Структуры для парсинга входящего JSON
+type authRequest struct {
+	Email    string `json:"email"`
+	Password string `json:"password"`
+}
+
+func (h *AuthHandler) Register(w http.ResponseWriter, r *http.Request) {
+	var req authRequest
+	if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
+		http.Error(w, "Invalid request body", http.StatusBadRequest)
+		return
+	}
+
+	user, err := h.authUC.Register(r.Context(), req.Email, req.Password)
+	if err != nil {
+		http.Error(w, err.Error(), http.StatusInternalServerError)
+		return
+	}
+
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(http.StatusCreated)
+	json.NewEncoder(w).Encode(user) // Отдаем созданного пользователя в ответ
+}
+
+func (h *AuthHandler) Login(w http.ResponseWriter, r *http.Request) {
+	var req authRequest
+	if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
+		http.Error(w, "Invalid request body", http.StatusBadRequest)
+		return
+	}
+
+	token, err := h.authUC.Login(r.Context(), req.Email, req.Password)
+	if err != nil {
+		http.Error(w, "Invalid credentials", http.StatusUnauthorized)
+		return
+	}
+
+	// Устанавливаем токен в HttpOnly cookie (защита от XSS атак на фронтенде)
+	http.SetCookie(w, &http.Cookie{
+		Name:     "jwt",
+		Value:    token,
+		Expires:  time.Now().Add(72 * time.Hour),
+		HttpOnly: true,                  // JS на фронтенде не сможет прочитать эту куку
+		Secure:   false,                 // В MVP на локалхосте false, на проде будет true (HTTPS)
+		SameSite: http.SameSiteLaxMode,
+		Path:     "/",
+	})
+
+	w.Header().Set("Content-Type", "application/json")
+	json.NewEncoder(w).Encode(map[string]string{"message": "success"})
+}
+
+func (h *AuthHandler) Me(w http.ResponseWriter, r *http.Request) {
+	// Достаем user_id из контекста (он там благодаря AuthMiddleware)
+	userID := r.Context().Value(middleware.UserIDKey)
+	if userID == nil {
+		http.Error(w, "Unauthorized", http.StatusUnauthorized)
+		return
+	}
+
+	w.Header().Set("Content-Type", "application/json")
+	// Просто возвращаем статус OK и ID пользователя
+	json.NewEncoder(w).Encode(map[string]interface{}{
+		"status": "authenticated",
+		"user_id": userID,
+	})
+}

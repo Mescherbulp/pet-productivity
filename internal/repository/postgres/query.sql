@@ -1,0 +1,74 @@
+-- name: CreateUser :one
+INSERT INTO users (email, password_hash)
+VALUES ($1, $2)
+RETURNING id, email, password_hash, created_at;
+
+-- name: GetUserByEmail :one
+SELECT id, email, password_hash, created_at 
+FROM users 
+WHERE email = $1 LIMIT 1;
+
+-- name: CreateTransaction :one
+INSERT INTO transactions (user_id, amount, description, tags)
+VALUES ($1, $2, $3, $4)
+RETURNING id, user_id, amount, description, tags, created_at;
+
+-- name: ListTransactions :many
+SELECT id, user_id, amount, description, tags, created_at 
+FROM transactions
+WHERE user_id = $1
+ORDER BY created_at DESC
+LIMIT $2 OFFSET $3;
+
+-- name: CreatePomodoroSession :one
+INSERT INTO pomodoro_sessions (user_id, task_description, duration_minutes)
+VALUES ($1, $2, $3)
+RETURNING id, user_id, task_description, duration_minutes, completed_at;
+
+-- name: GetTodayPomodoroMinutes :one
+SELECT COALESCE(SUM(duration_minutes), 0)::INT AS total_minutes
+FROM pomodoro_sessions
+WHERE user_id = $1 AND completed_at >= CURRENT_DATE;
+
+-- name: CreateHabit :one
+INSERT INTO habits (user_id, title, points)
+VALUES ($1, $2, $3)
+RETURNING id, user_id, title, points, created_at;
+
+-- name: ListHabits :many
+SELECT id, user_id, title, points, created_at
+FROM habits
+WHERE user_id = $1
+ORDER BY created_at ASC;
+
+-- name: LogHabit :exec
+INSERT INTO habit_logs (habit_id, user_id, completed_date)
+VALUES ($1, $2, $3)
+ON CONFLICT (habit_id, completed_date) DO NOTHING;
+
+-- name: UnlogHabit :exec
+DELETE FROM habit_logs
+WHERE habit_id = $1 AND user_id = $2 AND completed_date = $3;
+
+-- name: GetHabitLogs :many
+SELECT habit_id, completed_date
+FROM habit_logs
+WHERE user_id = $1 AND completed_date >= $2 AND completed_date <= $3;
+
+-- name: GetFinanceSummary :one
+SELECT 
+    COALESCE(SUM(CASE WHEN amount > 0 THEN amount ELSE 0 END), 0)::float8 AS income,
+    COALESCE(SUM(CASE WHEN amount < 0 THEN amount ELSE 0 END), 0)::float8 AS expense
+FROM transactions
+WHERE user_id = $1 AND date_trunc('month', created_at) = date_trunc('month', CURRENT_DATE);
+
+-- name: GetPomodoroTotalTime :one
+SELECT COALESCE(SUM(duration_minutes), 0)::int
+FROM pomodoro_sessions
+WHERE user_id = $1;
+
+-- name: GetHabitsTotalPoints :one
+SELECT COALESCE(SUM(h.points), 0)::int
+FROM habit_logs hl
+JOIN habits h ON hl.habit_id = h.id
+WHERE hl.user_id = $1;

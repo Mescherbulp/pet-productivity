@@ -1,0 +1,85 @@
+
+services:
+  db:
+    image: postgres:15-alpine
+    container_name: prod_db
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: ${DB_USER:-postgres}
+      POSTGRES_PASSWORD: ${DB_PASSWORD:-secret}
+      POSTGRES_DB: ${DB_NAME:-productivity}
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+    networks:
+      - app_network
+    # Healthcheck нужен, чтобы понимать, когда БД реально запустилась
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${DB_USER:-postgres} -d ${DB_NAME:-productivity}"]
+      interval: 3s
+      timeout: 3s
+      retries: 5
+
+  # Эфемерный контейнер для накатывания миграций
+  migrate:
+    image: migrate/migrate
+    container_name: prod_migrate
+    volumes:
+      - ./migrations:/migrations
+    command:
+      - -path=/migrations
+      - -database=postgres://${DB_USER:-postgres}:${DB_PASSWORD:-secret}@db:5432/${DB_NAME:-productivity}?sslmode=disable
+      - up
+    depends_on:
+      db:
+        condition: service_healthy # Ждем, пока healthcheck БД не скажет "ОК"
+    networks:
+      - app_network
+
+  backend:
+    build:
+      context: .
+      dockerfile: deploy/Dockerfile.backend
+    container_name: prod_backend
+    restart: unless-stopped
+    depends_on:
+      db:
+        condition: service_healthy
+      migrate:
+        condition: service_completed_successfully # Ждем успешного завершения миграций!
+    environment:
+      - HTTP_PORT=8080
+      - PG_URL=postgres://${DB_USER:-postgres}:${DB_PASSWORD:-secret}@db:5432/${DB_NAME:-productivity}?sslmode=disable
+      - JWT_SECRET=${JWT_SECRET:-super-secret-key-change-in-production}
+    networks:
+      - app_network
+
+  frontend:
+    build:
+      context: .
+      dockerfile: deploy/Dockerfile.frontend
+    container_name: prod_frontend
+    restart: unless-stopped
+    networks:
+      - app_network
+
+  caddy:
+    image: caddy:2.7-alpine
+    container_name: prod_internal_caddy
+    restart: unless-stopped
+    # Пробрасываем только 80 порт и ТОЛЬКО на localhost сервера, чтобы не светить наружу
+    ports:
+      - "127.0.0.1:8000:80"
+    volumes:
+      - ./deploy/Caddyfile:/etc/caddy/Caddyfile
+    depends_on:
+      - backend
+      - frontend
+    networks:
+      - app_network
+
+networks:
+  app_network:
+    driver: bridge
+
+volumes:
+  postgres_data:

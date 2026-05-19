@@ -1,0 +1,52 @@
+import { createContext, useContext, useState, useEffect, type ReactNode } from 'react';
+import { checkAuth } from '../api/auth';
+
+interface AuthContextType {
+  isAuthenticated: boolean;
+  isLoading: boolean;
+  login: () => void;
+  logout: () => void;
+}
+
+const AuthContext = createContext<AuthContextType | undefined>(undefined);
+
+export function AuthProvider({ children }: { children: ReactNode }) {
+  const [isAuthenticated, setIsAuthenticated] = useState(false);
+  const [isLoading, setIsLoading] = useState(true);
+
+  // При первом запуске (перезагрузке страницы) проверяем куку
+  useEffect(() => {
+    const verify = async () => {
+      try {
+        await checkAuth();
+        setIsAuthenticated(true);
+      } catch (error) {
+        setIsAuthenticated(false);
+      } finally {
+        setIsLoading(false); // Заканчиваем загрузку в любом случае
+      }
+    };
+    verify();
+  }, []);
+
+  const login = () => setIsAuthenticated(true);
+  const logout = () => {
+    // Здесь позже можно добавить вызов /api/logout для удаления куки на сервере
+    setIsAuthenticated(false);
+  };
+
+  return (
+    <AuthContext.Provider value={{ isAuthenticated, isLoading, login, logout }}>
+      {children}
+    </AuthContext.Provider>
+  );
+}
+
+// Удобный хук для использования контекста в любом компоненте
+export const useAuth = () => {
+  const context = useContext(AuthContext);
+  if (context === undefined) {
+    throw new Error('useAuth must be used within an AuthProvider');
+  }
+  return context;
+};

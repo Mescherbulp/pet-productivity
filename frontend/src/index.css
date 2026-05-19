@@ -1,0 +1,12 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+@layer base {
+  body {
+    /* Темная тема по умолчанию, так как это приложение для продуктивности */
+    @apply bg-gray-900 text-gray-100 antialiased;
+    /* Запрещаем выделение текста на мобилках для эффекта "нативного" приложения */
+    -webkit-tap-highlight-color: transparent;
+  }
+}
