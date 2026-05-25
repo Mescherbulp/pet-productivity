@@ -1,0 +1,37 @@
+name: Deploy to VPS
+
+# Запускать этот скрипт при каждом push в ветку main (или master)
+on:
+  push:
+    branches:
+      - main
+      - master
+
+jobs:
+  deploy:
+    name: Deploy App
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: SSH into server and deploy
+        uses: appleboy/ssh-action@v1.0.3
+        with:
+          host: ${{ secrets.SERVER_HOST }}
+          username: ${{ secrets.SERVER_USER }}
+          key: ${{ secrets.SERVER_SSH_KEY }}
+          # Команды, которые выполнятся на твоем сервере
+          script: |
+            # Переходим в папку проекта (ЗАМЕНИ ПУТЬ НА СВОЙ, если он отличается)
+            cd /home/dan/be_better/pet-productivity
+            
+            # Скачиваем свежий код из GitHub (force pull для защиты от конфликтов)
+            git fetch --all
+            git reset --hard origin/main
+            
+            # Пересобираем и перезапускаем Docker-контейнеры
+            # Флаг --build заставит Docker пересобрать Go и React
+            # Флаг -d запустит всё в фоне
+            docker compose up --build -d
+            
+            # Удаляем старые, неиспользуемые образы Docker (чистим место)
+            docker image prune -f
