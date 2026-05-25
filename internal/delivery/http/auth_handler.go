@@ -66,7 +66,7 @@ func (h *AuthHandler) Login(w http.ResponseWriter, r *http.Request) {
 	http.SetCookie(w, &http.Cookie{
 		Name:     "jwt",
 		Value:    token,
-		Expires:  time.Now().Add(72 * time.Hour),
+		Expires:  time.Now().Add(30 * 24 * time.Hour),
 		HttpOnly: true,                  // JS на фронтенде не сможет прочитать эту куку
 		Secure:   false,                 // В MVP на локалхосте false, на проде будет true (HTTPS)
 		SameSite: http.SameSiteLaxMode,

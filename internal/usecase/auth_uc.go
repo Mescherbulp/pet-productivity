@@ -66,7 +66,7 @@ func (u *authUseCase) Login(ctx context.Context, email, password string) (string
 	// 3. Генерируем JWT токен
 	token := jwt.NewWithClaims(jwt.SigningMethodHS256, jwt.MapClaims{
 		"user_id": pgUser.ID.String(),
-		"exp":     time.Now().Add(72 * time.Hour).Unix(), // Токен живет 3 дня
+		"exp":     time.Now().Add(30 * 24 * time.Hour).Unix(), // Токен живет 30 дней
 	})
 
 	tokenString, err := token.SignedString([]byte(u.jwtSecret))
