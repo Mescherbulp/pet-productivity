@@ -6,21 +6,21 @@ export interface AuthRequest {
 }
 
 export const login = async (data: AuthRequest) => {
-  return fetchClient('/api/login', {
+  return fetchClient('/login', {
     method: 'POST',
     body: JSON.stringify(data),
   });
 };
 
 export const register = async (data: AuthRequest) => {
-  return fetchClient('/api/register', {
+  return fetchClient('/register', {
     method: 'POST',
     body: JSON.stringify(data),
   });
 };
 
 export const checkAuth = async () => {
-  return fetchClient('/api/auth/me', {
+  return fetchClient('/auth/me', {
     method: 'GET',
   });
 };

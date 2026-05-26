@@ -8,5 +8,5 @@ export interface AnalyticsSummary {
 }
 
 export const getSummary = async (): Promise<AnalyticsSummary> => {
-  return fetchClient('/api/analytics/summary');
+  return fetchClient('/analytics/summary');
 };

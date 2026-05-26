@@ -9,18 +9,18 @@ export interface Habit {
 }
 
 export const getHabits = async (): Promise<Habit[]> => {
-  return fetchClient('/api/habits');
+  return fetchClient('/habits');
 };
 
 export const createHabit = async (title: string, points: number): Promise<Habit> => {
-  return fetchClient('/api/habits', {
+  return fetchClient('/habits', {
     method: 'POST',
     body: JSON.stringify({ title, points }),
   });
 };
 
 export const toggleHabit = async (habitId: string, date: string, isCompleted: boolean): Promise<void> => {
-  return fetchClient(`/api/habits/${habitId}/toggle`, {
+  return fetchClient(`/habits/${habitId}/toggle`, {
     method: 'POST',
     body: JSON.stringify({ date, is_completed: isCompleted }),
   });

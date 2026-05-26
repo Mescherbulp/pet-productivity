@@ -9,11 +9,11 @@ export interface Transaction {
 }
 
 export const getTransactions = async (): Promise<Transaction[]> => {
-  return fetchClient('/api/finance/transactions');
+  return fetchClient('/finance/transactions');
 };
 
 export const addTransaction = async (text: string): Promise<Transaction> => {
-  return fetchClient('/api/finance/transactions', {
+  return fetchClient('/finance/transactions', {
     method: 'POST',
     body: JSON.stringify({ text }),
   });

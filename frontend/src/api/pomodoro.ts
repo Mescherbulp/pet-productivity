@@ -5,11 +5,11 @@ export interface TodayStats {
 }
 
 export async function getTodayStats(): Promise<TodayStats> {
-  return fetchClient('/api/pomodoro/today');
+  return fetchClient('/pomodoro/today');
 }
 
 export async function finishSession(task_description: string, duration_minutes: number) {
-  return fetchClient('/api/pomodoro/finish', {
+  return fetchClient('/pomodoro/finish', {
     method: 'POST',
     body: JSON.stringify({ task_description, duration_minutes }),
   });
