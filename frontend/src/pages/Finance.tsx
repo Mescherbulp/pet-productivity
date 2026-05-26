@@ -1,6 +1,7 @@
 import { useState, useEffect, useRef } from 'react';
-import { Send, TrendingDown, TrendingUp } from 'lucide-react';
-import { getTransactions, addTransaction, type Transaction } from '../api/finance';
+import { Send, TrendingDown, TrendingUp, Trash2 } from 'lucide-react';
+import toast from 'react-hot-toast';
+import { getTransactions, addTransaction, deleteTransaction, type Transaction } from '../api/finance';
 
 export default function Finance() {
   const [transactions, setTransactions] = useState<Transaction[]>([]);
@@ -48,9 +49,29 @@ export default function Finance() {
     } catch (error) {
       console.error('Failed to add transaction', error);
       // Если ошибка, возвращаем текст обратно в инпут
-      setInputText(currentText);
-      alert('Ошибка добавления. Проверьте формат (например: -150 Кофе #еда)');
+      try {
+      const newTx = await addTransaction(currentText);
+      setTransactions((prev) => [...prev, newTx]);
+      } catch (error) {
+        setInputText(currentText);
+        toast.error('Ошибка формата (напр: -150 Кофе #еда)');
+      }
     }
+  };
+
+  const handleDelete = async (id: string) => {
+  // Оптимистичное удаление из UI
+  const previous = [...transactions];
+  setTransactions(transactions.filter(tx => tx.id !== id));
+  
+  try {
+    await deleteTransaction(id);
+    toast.success('Транзакция удалена');
+  } catch (error) {
+    // Если на сервере ошибка - возвращаем как было
+    setTransactions(previous);
+    toast.error('Не удалось удалить транзакцию');
+  }
   };
 
   if (isLoading) return <div className="text-center mt-10">Загрузка...</div>;
@@ -69,14 +90,25 @@ export default function Finance() {
           transactions.map((tx) => {
             const isIncome = tx.amount > 0;
             return (
+              // Добавляем group, чтобы показывать корзину при наведении/активности
               <div 
                 key={tx.id} 
-                className={`p-3 rounded-2xl max-w-[85%] ${
+                className={`group relative p-3 rounded-2xl max-w-[85%] ${
                   isIncome 
                     ? 'bg-emerald-900/40 border border-emerald-800/50 self-start mr-auto' 
                     : 'bg-gray-800 border border-gray-700 self-end ml-auto'
                 }`}
               >
+                {/* Кнопка удаления (Абсолютное позиционирование сбоку) */}
+                <button 
+                  onClick={() => handleDelete(tx.id)}
+                  className={`absolute top-1/2 -translate-y-1/2 p-2 bg-red-500/10 text-red-400 rounded-full opacity-0 group-hover:opacity-100 transition-opacity ${
+                    isIncome ? '-right-10' : '-left-10'
+                  }`}
+                >
+                  <Trash2 size={18} />
+                </button>
+                
                 <div className="flex items-center gap-2 mb-1">
                   {isIncome ? <TrendingUp size={16} className="text-emerald-400"/> : <TrendingDown size={16} className="text-red-400"/>}
                   <span className={`font-bold text-lg ${isIncome ? 'text-emerald-400' : 'text-gray-100'}`}>

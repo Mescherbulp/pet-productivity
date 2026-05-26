@@ -18,3 +18,9 @@ export const addTransaction = async (text: string): Promise<Transaction> => {
     body: JSON.stringify({ text }),
   });
 };
+
+export const deleteTransaction = async (id: string): Promise<void> => {
+  return fetchClient(`/finance/transactions/${id}`, {
+    method: 'DELETE',
+  });
+};

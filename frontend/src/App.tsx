@@ -1,4 +1,5 @@
 import { BrowserRouter, Routes, Route, Navigate } from 'react-router-dom';
+import { Toaster } from 'react-hot-toast'; 
 import { AuthProvider, useAuth } from './context/AuthContext';
 import Auth from './pages/Auth';
 import Finance from './pages/Finance';
@@ -54,6 +55,9 @@ function AppRoutes() {
 export default function App() {
   return (
     <AuthProvider>
+      <Toaster position="top-center" toastOptions={{
+        style: { background: '#374151', color: '#fff', borderRadius: '12px' }
+      }} />
       <BrowserRouter>
         <AppRoutes />
       </BrowserRouter>
