@@ -4,6 +4,8 @@ services:
     image: postgres:15-alpine
     container_name: prod_db
     restart: unless-stopped
+    env_file:
+      - .env
     environment:
       POSTGRES_USER: ${DB_USER:-postgres}
       POSTGRES_PASSWORD: ${DB_PASSWORD:-secret}
@@ -25,6 +27,8 @@ services:
     container_name: prod_migrate
     volumes:
       - ./migrations:/migrations
+    env_file:
+      - .env
     command:
       - -path=/migrations
       - -database=postgres://${DB_USER:-postgres}:${DB_PASSWORD:-secret}@db:5432/${DB_NAME:-productivity}?sslmode=disable
@@ -46,6 +50,8 @@ services:
         condition: service_healthy
       migrate:
         condition: service_completed_successfully # Ждем успешного завершения миграций!
+    env_file:
+      - .env
     environment:
       - HTTP_PORT=8080
       - PG_URL=postgres://${DB_USER:-postgres}:${DB_PASSWORD:-secret}@db:5432/${DB_NAME:-productivity}?sslmode=disable

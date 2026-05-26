@@ -29,4 +29,6 @@ type FinanceUseCase interface {
 	ParseAndAdd(ctx context.Context, userID uuid.UUID, input string) (*Transaction, error)
 	// Добавляем получение списка:
 	GetTransactions(ctx context.Context, userID uuid.UUID, limit, offset int32) ([]Transaction, error)
+	
+	DeleteTransaction(ctx context.Context, userID, txID uuid.UUID) error
 }

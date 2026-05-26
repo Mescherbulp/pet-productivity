@@ -72,3 +72,7 @@ SELECT COALESCE(SUM(h.points), 0)::int
 FROM habit_logs hl
 JOIN habits h ON hl.habit_id = h.id
 WHERE hl.user_id = $1;
+
+-- name: DeleteTransaction :exec
+DELETE FROM transactions 
+WHERE id = $1 AND user_id = $2;

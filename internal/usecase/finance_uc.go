@@ -108,3 +108,18 @@ func (u *financeUseCase) GetTransactions(ctx context.Context, userID uuid.UUID, 
 	}
 	return res, nil
 }
+
+func (u *financeUseCase) DeleteTransaction(ctx context.Context, userID, txID uuid.UUID) error {
+	type deleteTx interface {
+		DeleteTransaction(context.Context, postgres.DeleteTransactionParams) error
+	}
+
+	if delRepo, ok := u.repo.(deleteTx); ok {
+		return delRepo.DeleteTransaction(ctx, postgres.DeleteTransactionParams{
+			ID:     txID,
+			UserID: userID,
+		})
+	}
+
+	return errors.New("delete transaction not supported by repository")
+}

@@ -22,6 +22,7 @@ func NewFinanceHandler(financeUC domain.FinanceUseCase) *FinanceHandler {
 func (h *FinanceHandler) RegisterRoutes(r chi.Router) {
 	r.Post("/transactions", h.AddTransaction)
 	r.Get("/transactions", h.GetTransactions)
+	r.Delete("/transactions/{id}", h.DeleteTransaction)
 }
 
 // Структура, которую мы ожидаем от фронтенда (всего одно поле!)
@@ -71,4 +72,23 @@ func (h *FinanceHandler) GetTransactions(w http.ResponseWriter, r *http.Request)
 
 	w.Header().Set("Content-Type", "application/json")
 	json.NewEncoder(w).Encode(txs)
+}
+
+func (h *FinanceHandler) DeleteTransaction(w http.ResponseWriter, r *http.Request) {
+	userID := r.Context().Value(middleware.UserIDKey).(uuid.UUID)
+
+	txIDStr := chi.URLParam(r, "id")
+	txID, err := uuid.Parse(txIDStr)
+	if err != nil {
+		http.Error(w, "Invalid transaction ID", http.StatusBadRequest)
+		return
+	}
+
+	err = h.financeUC.DeleteTransaction(r.Context(), userID, txID)
+	if err != nil {
+		http.Error(w, err.Error(), http.StatusInternalServerError)
+		return
+	}
+
+	w.WriteHeader(http.StatusOK)
 }
