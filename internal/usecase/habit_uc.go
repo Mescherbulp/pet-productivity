@@ -96,3 +96,18 @@ func (u *habitUseCase) GetHabitsWithLogs(ctx context.Context, userID uuid.UUID, 
 
 	return result, nil
 }
+
+func (u *habitUseCase) UpdateHabit(ctx context.Context, userID, habitID uuid.UUID, title string) error {
+	return u.repo.UpdateHabit(ctx, postgres.UpdateHabitParams{
+		ID:     habitID,
+		UserID: userID,
+		Title:  title,
+	})
+}
+
+func (u *habitUseCase) DeleteHabit(ctx context.Context, userID, habitID uuid.UUID) error {
+	return u.repo.DeleteHabit(ctx, postgres.DeleteHabitParams{
+		ID:     habitID,
+		UserID: userID,
+	})
+}

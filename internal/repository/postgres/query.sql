@@ -76,3 +76,12 @@ WHERE hl.user_id = $1;
 -- name: DeleteTransaction :exec
 DELETE FROM transactions 
 WHERE id = $1 AND user_id = $2;
+
+-- name: UpdateHabit :exec
+UPDATE habits 
+SET title = $3 
+WHERE id = $1 AND user_id = $2;
+
+-- name: DeleteHabit :exec
+DELETE FROM habits 
+WHERE id = $1 AND user_id = $2;

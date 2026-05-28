@@ -1,6 +1,8 @@
 import { useState, useEffect } from 'react';
-import { Target, Plus, Check } from 'lucide-react';
-import { getHabits, createHabit, toggleHabit, type Habit } from '../api/habit';
+import { Target, Plus, Check, Edit2, Trash2, X } from 'lucide-react';
+import toast from 'react-hot-toast';
+import { getHabits, createHabit, toggleHabit, updateHabit, deleteHabit, type Habit } from '../api/habit';
+
 
 // Вспомогательная функция для генерации последних 7 дней
 const getLast7Days = () => {
@@ -28,6 +30,9 @@ export default function Habits() {
   
   const days = getLast7Days();
 
+  const [editingId, setEditingId] = useState<string | null>(null);
+  const [editTitle, setEditTitle] = useState('');
+
   useEffect(() => {
     fetchHabits();
   }, []);
@@ -54,6 +59,38 @@ export default function Habits() {
       setNewTitle('');
     } catch (error) {
       console.error('Failed to create habit', error);
+    }
+  };
+
+  const handleDeleteHabit = async (id: string) => {
+    if (!window.confirm('Удалить привычку и всю историю её выполнения?')) return;
+    
+    const previous = [...habits];
+    setHabits(habits.filter(h => h.id !== id));
+    
+    try {
+      await deleteHabit(id);
+      toast.success('Привычка удалена');
+    } catch (error) {
+      setHabits(previous);
+      toast.error('Не удалось удалить');
+    }
+  };
+
+  const handleSaveEdit = async (id: string) => {
+    if (!editTitle.trim()) return;
+    
+    // Оптимистичное обновление UI
+    const previous = [...habits];
+    setHabits(habits.map(h => h.id === id ? { ...h, title: editTitle } : h));
+    setEditingId(null);
+    
+    try {
+      await updateHabit(id, editTitle);
+      toast.success('Сохранено');
+    } catch (error) {
+      setHabits(previous);
+      toast.error('Ошибка сохранения');
     }
   };
 
@@ -121,12 +158,45 @@ export default function Habits() {
         ) : (
           habits.map(habit => (
             <div key={habit.id} className="bg-gray-800 border border-gray-700 rounded-2xl p-4 shadow-sm">
-              <div className="flex justify-between items-center mb-3">
-                <span className="font-semibold text-gray-100">{habit.title}</span>
-                <span className="text-xs bg-gray-900 text-blue-400 px-2 py-1 rounded-lg font-medium border border-gray-700">
-                  +{habit.points} pts
-                </span>
-              </div>
+              {editingId === habit.id ? (
+                <div className="flex items-center gap-2 mb-3">
+                  <input
+                    type="text"
+                    value={editTitle}
+                    onChange={(e) => setEditTitle(e.target.value)}
+                    className="flex-1 bg-gray-900 border border-blue-500 text-white rounded-lg px-3 py-1.5 focus:outline-none text-sm"
+                    autoFocus
+                  />
+                  <button onClick={() => handleSaveEdit(habit.id)} className="p-1.5 text-emerald-400 hover:bg-emerald-400/10 rounded-lg">
+                    <Check size={18} />
+                  </button>
+                  <button onClick={() => setEditingId(null)} className="p-1.5 text-gray-400 hover:bg-gray-800 rounded-lg">
+                    <X size={18} />
+                  </button>
+                </div>
+              ) : (
+                <div className="flex justify-between items-center mb-3 group">
+                  <span className="font-semibold text-gray-100">{habit.title}</span>
+                  
+                  <div className="flex items-center gap-1 opacity-100 sm:opacity-0 sm:group-hover:opacity-100 transition-opacity">
+                    <button 
+                      onClick={() => { setEditingId(habit.id); setEditTitle(habit.title); }}
+                      className="p-1.5 text-gray-400 hover:text-blue-400 transition-colors rounded-lg"
+                    >
+                      <Edit2 size={16} />
+                    </button>
+                    <button 
+                      onClick={() => handleDeleteHabit(habit.id)}
+                      className="p-1.5 text-gray-400 hover:text-red-400 transition-colors rounded-lg mr-2"
+                    >
+                      <Trash2 size={16} />
+                    </button>
+                    <span className="text-xs bg-gray-900 text-blue-400 px-2 py-1 rounded-lg font-medium border border-gray-700">
+                      +{habit.points} pts
+                    </span>
+                  </div>
+                </div>
+              )}
 
               {/* Сетка дней (7 дней) */}
               <div className="flex justify-between items-end gap-1">

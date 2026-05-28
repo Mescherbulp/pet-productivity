@@ -25,3 +25,16 @@ export const toggleHabit = async (habitId: string, date: string, isCompleted: bo
     body: JSON.stringify({ date, is_completed: isCompleted }),
   });
 };
+
+export const updateHabit = async (habitId: string, title: string): Promise<void> => {
+  return fetchClient(`/habits/${habitId}`, {
+    method: 'PUT',
+    body: JSON.stringify({ title }),
+  });
+};
+
+export const deleteHabit = async (habitId: string): Promise<void> => {
+  return fetchClient(`/habits/${habitId}`, {
+    method: 'DELETE',
+  });
+};

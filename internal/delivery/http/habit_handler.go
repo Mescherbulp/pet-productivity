@@ -24,6 +24,8 @@ func (h *HabitHandler) RegisterRoutes(r chi.Router) {
 	r.Get("/", h.GetHabits)
 	r.Post("/", h.CreateHabit)
 	r.Post("/{id}/toggle", h.ToggleHabit) // {id} - это параметр в URL
+	r.Put("/{id}", h.UpdateHabit)
+	r.Delete("/{id}", h.DeleteHabit)
 }
 
 type createHabitReq struct {
@@ -46,6 +48,7 @@ func (h *HabitHandler) CreateHabit(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
+	w.Header().Set("Content-Type", "application/json")
 	w.WriteHeader(http.StatusCreated)
 	json.NewEncoder(w).Encode(habit)
 }
@@ -110,4 +113,51 @@ func (h *HabitHandler) ToggleHabit(w http.ResponseWriter, r *http.Request) {
 
 	w.WriteHeader(http.StatusOK)
 	json.NewEncoder(w).Encode(map[string]string{"status": "success"})
+}
+type updateHabitReq struct {
+	Title string `json:"title"`
+}
+
+func (h *HabitHandler) UpdateHabit(w http.ResponseWriter, r *http.Request) {
+	userID := r.Context().Value(middleware.UserIDKey).(uuid.UUID)
+	
+	habitIDStr := chi.URLParam(r, "id")
+	habitID, err := uuid.Parse(habitIDStr)
+	if err != nil {
+		http.Error(w, "Invalid habit ID", http.StatusBadRequest)
+		return
+	}
+
+	var req updateHabitReq
+	if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
+		http.Error(w, "Invalid body", http.StatusBadRequest)
+		return
+	}
+
+	err = h.uc.UpdateHabit(r.Context(), userID, habitID, req.Title)
+	if err != nil {
+		http.Error(w, err.Error(), http.StatusInternalServerError)
+		return
+	}
+
+	w.WriteHeader(http.StatusOK)
+}
+
+func (h *HabitHandler) DeleteHabit(w http.ResponseWriter, r *http.Request) {
+	userID := r.Context().Value(middleware.UserIDKey).(uuid.UUID)
+	
+	habitIDStr := chi.URLParam(r, "id")
+	habitID, err := uuid.Parse(habitIDStr)
+	if err != nil {
+		http.Error(w, "Invalid habit ID", http.StatusBadRequest)
+		return
+	}
+
+	err = h.uc.DeleteHabit(r.Context(), userID, habitID)
+	if err != nil {
+		http.Error(w, err.Error(), http.StatusInternalServerError)
+		return
+	}
+
+	w.WriteHeader(http.StatusOK)
 }

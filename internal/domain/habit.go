@@ -27,6 +27,8 @@ type HabitRepository interface {
 	LogHabit(ctx context.Context, arg postgres.LogHabitParams) error
 	UnlogHabit(ctx context.Context, arg postgres.UnlogHabitParams) error
 	GetHabitLogs(ctx context.Context, arg postgres.GetHabitLogsParams) ([]postgres.GetHabitLogsRow, error)
+	UpdateHabit(ctx context.Context, arg postgres.UpdateHabitParams) error
+	DeleteHabit(ctx context.Context, arg postgres.DeleteHabitParams) error
 }
 
 type HabitUseCase interface {
@@ -35,4 +37,7 @@ type HabitUseCase interface {
 	ToggleHabitLog(ctx context.Context, userID, habitID uuid.UUID, date time.Time, isCompleted bool) error
 	// Возвращает список привычек вместе с историей выполнения за указанный период
 	GetHabitsWithLogs(ctx context.Context, userID uuid.UUID, startDate, endDate time.Time) ([]HabitWithLogs, error)
+	// удаление привычки
+	UpdateHabit(ctx context.Context, userID, habitID uuid.UUID, title string) error
+	DeleteHabit(ctx context.Context, userID, habitID uuid.UUID) error
 }

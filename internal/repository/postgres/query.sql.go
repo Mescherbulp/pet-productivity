@@ -118,6 +118,21 @@ func (q *Queries) CreateUser(ctx context.Context, arg CreateUserParams) (User, e
 	return i, err
 }
 
+const deleteHabit = `-- name: DeleteHabit :exec
+DELETE FROM habits 
+WHERE id = $1 AND user_id = $2
+`
+
+type DeleteHabitParams struct {
+	ID     uuid.UUID `json:"id"`
+	UserID uuid.UUID `json:"user_id"`
+}
+
+func (q *Queries) DeleteHabit(ctx context.Context, arg DeleteHabitParams) error {
+	_, err := q.db.Exec(ctx, deleteHabit, arg.ID, arg.UserID)
+	return err
+}
+
 const deleteTransaction = `-- name: DeleteTransaction :exec
 DELETE FROM transactions 
 WHERE id = $1 AND user_id = $2
@@ -352,5 +367,22 @@ type UnlogHabitParams struct {
 
 func (q *Queries) UnlogHabit(ctx context.Context, arg UnlogHabitParams) error {
 	_, err := q.db.Exec(ctx, unlogHabit, arg.HabitID, arg.UserID, arg.CompletedDate)
+	return err
+}
+
+const updateHabit = `-- name: UpdateHabit :exec
+UPDATE habits 
+SET title = $3 
+WHERE id = $1 AND user_id = $2
+`
+
+type UpdateHabitParams struct {
+	ID     uuid.UUID `json:"id"`
+	UserID uuid.UUID `json:"user_id"`
+	Title  string    `json:"title"`
+}
+
+func (q *Queries) UpdateHabit(ctx context.Context, arg UpdateHabitParams) error {
+	_, err := q.db.Exec(ctx, updateHabit, arg.ID, arg.UserID, arg.Title)
 	return err
 }
