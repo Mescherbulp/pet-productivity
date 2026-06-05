@@ -1,7 +1,10 @@
 import { useState, useEffect } from 'react';
 import { BarChart2, TrendingUp, TrendingDown, Brain, Star, LogOut } from 'lucide-react';
+import { PieChart, Pie, Cell, ResponsiveContainer, Tooltip, Legend } from 'recharts';
 import { getSummary, type AnalyticsSummary } from '../api/analytics';
 import { useAuth } from '../context/AuthContext';
+
+const COLORS = ['#3b82f6', '#10b981', '#f59e0b', '#ef4444', '#8b5cf6', '#ec4899', '#06b6d4', '#64748b'];
 
 export default function Analytics() {
   const [summary, setSummary] = useState<AnalyticsSummary | null>(null);
@@ -16,7 +19,7 @@ export default function Analytics() {
   }, []);
 
   if (isLoading || !summary) return <div className="text-center mt-10">Сбор данных...</div>;
-
+  console.log('Данные для графика:', summary.expenses_by_tag);
   return (
     <div className="flex flex-col h-full overflow-y-auto pb-20 p-4 space-y-6 scrollbar-hide">
       
@@ -81,7 +84,46 @@ export default function Analytics() {
           </div>
         </div>
       </div>
+      {/* График расходов по категориям */}
+      {summary.expenses_by_tag && summary.expenses_by_tag.length > 0 && (
+        <div className="bg-gray-800 border border-gray-700 p-5 rounded-2xl">
+          <h3 className="text-gray-300 text-sm font-medium mb-4">Структура расходов (этот месяц)</h3>
+          
+          <div className="h-64 w-full">
+            {/* ResponsiveContainer делает так, чтобы график сжимался под мобилки */}
+            <ResponsiveContainer width="100%" height="100%">
+              <PieChart>
+                <Pie
+                  data={summary.expenses_by_tag}
+                  dataKey="total"
+                  nameKey="tag"
+                  cx="50%"
+                  cy="50%"
+                  innerRadius={60}
+                  outerRadius={80}
+                  paddingAngle={5}
+                  stroke="none" // Убираем белую обводку, чтобы в темной теме смотрелось круто
+                >
+                  {summary.expenses_by_tag.map((_, index) => (
+                    <Cell key={`cell-${index}`} fill={COLORS[index % COLORS.length]} />
+                  ))}
+                </Pie>
+                <Tooltip 
+                  formatter={(value: number) => [`${value} ₽`, 'Сумма']} 
+                  contentStyle={{ backgroundColor: '#1f2937', borderColor: '#374151', color: '#fff', borderRadius: '8px' }}
+                  itemStyle={{ color: '#fff' }}
+                />
+                <Legend 
+                  verticalAlign="bottom" 
+                  height={36} 
+                  wrapperStyle={{ fontSize: '12px', color: '#9ca3af' }}
+                />
+              </PieChart>
+            </ResponsiveContainer>
+          </div>
+        </div>
+      )}
 
-    </div>
+    </div> // Закрывающий тег страницы
   );
 }

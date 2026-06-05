@@ -85,3 +85,24 @@ WHERE id = $1 AND user_id = $2;
 -- name: DeleteHabit :exec
 DELETE FROM habits 
 WHERE id = $1 AND user_id = $2;
+
+-- name: GetExpensesByTag :many
+WITH expanded AS (
+    SELECT 
+        unnest(CASE 
+                   WHEN cardinality(COALESCE(tags, ARRAY[]::text[])) = 0 
+                   THEN ARRAY['Другое'] 
+                   ELSE tags 
+               END)::text AS tag,
+        ABS(amount) AS amount
+    FROM transactions
+    WHERE user_id = $1 
+      AND amount < 0 
+      AND date_trunc('month', created_at) = date_trunc('month', CURRENT_DATE)
+)
+SELECT 
+    tag,
+    SUM(amount)::float8 AS total
+FROM expanded
+GROUP BY tag
+ORDER BY total DESC;

@@ -34,10 +34,25 @@ func (u *analyticsUseCase) GetSummary(ctx context.Context, userID uuid.UUID) (*d
 		return nil, err
 	}
 
+	// 4. Тэги
+	pgTags, err := u.repo.GetExpensesByTag(ctx, userID)
+	if err != nil {
+		return nil, err
+	}
+
+	tagsResult := make([]domain.ExpenseByTag, len(pgTags))
+	for i, t := range pgTags {
+		tagsResult[i] = domain.ExpenseByTag{
+			Tag:   t.Tag,
+			Total: t.Total,
+		}
+	}
+
 	return &domain.AnalyticsSummary{
 		IncomeThisMonth:     financeStats.Income,
 		ExpenseThisMonth:    financeStats.Expense, // Расходы у нас с минусом, так что оставим как есть
 		TotalFocusedMinutes: focusedMinutes,
 		TotalHabitPoints:    habitPoints,
+		ExpensesByTag:       tagsResult,
 	}, nil
 }

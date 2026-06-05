@@ -148,6 +148,53 @@ func (q *Queries) DeleteTransaction(ctx context.Context, arg DeleteTransactionPa
 	return err
 }
 
+const getExpensesByTag = `-- name: GetExpensesByTag :many
+WITH expanded AS (
+    SELECT 
+        unnest(CASE 
+                   WHEN cardinality(COALESCE(tags, ARRAY[]::text[])) = 0 
+                   THEN ARRAY['Другое'] 
+                   ELSE tags 
+               END)::text AS tag,
+        ABS(amount) AS amount
+    FROM transactions
+    WHERE user_id = $1 
+      AND amount < 0 
+      AND date_trunc('month', created_at) = date_trunc('month', CURRENT_DATE)
+)
+SELECT 
+    tag,
+    SUM(amount)::float8 AS total
+FROM expanded
+GROUP BY tag
+ORDER BY total DESC
+`
+
+type GetExpensesByTagRow struct {
+	Tag   string  `json:"tag"`
+	Total float64 `json:"total"`
+}
+
+func (q *Queries) GetExpensesByTag(ctx context.Context, userID uuid.UUID) ([]GetExpensesByTagRow, error) {
+	rows, err := q.db.Query(ctx, getExpensesByTag, userID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []GetExpensesByTagRow
+	for rows.Next() {
+		var i GetExpensesByTagRow
+		if err := rows.Scan(&i.Tag, &i.Total); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const getFinanceSummary = `-- name: GetFinanceSummary :one
 SELECT 
     COALESCE(SUM(CASE WHEN amount > 0 THEN amount ELSE 0 END), 0)::float8 AS income,
