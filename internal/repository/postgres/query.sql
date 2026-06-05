@@ -30,6 +30,14 @@ SELECT COALESCE(SUM(duration_minutes), 0)::INT AS total_minutes
 FROM pomodoro_sessions
 WHERE user_id = $1 AND completed_at >= CURRENT_DATE;
 
+-- name: GetTodayPomodoroStats :one
+SELECT 
+    COALESCE(SUM(duration_minutes), 0)::int AS total_minutes,
+    COUNT(id)::int AS total_sessions
+FROM pomodoro_sessions
+WHERE user_id = $1 AND completed_at::date = CURRENT_DATE;
+
+
 -- name: CreateHabit :one
 INSERT INTO habits (user_id, title, points)
 VALUES ($1, $2, $3)

@@ -38,10 +38,13 @@ func (u *pomodoroUseCase) SaveSession(ctx context.Context, userID uuid.UUID, des
 	}, nil
 }
 
-func (u *pomodoroUseCase) GetTodayStats(ctx context.Context, userID uuid.UUID) (int32, error) {
-	minutes, err := u.repo.GetTodayPomodoroMinutes(ctx, userID)
+func (u *pomodoroUseCase) GetTodayStats(ctx context.Context, userID uuid.UUID) (*domain.PomodoroTodayStats, error) {
+	stats, err := u.repo.GetTodayPomodoroStats(ctx, userID)
 	if err != nil {
-		return 0, err
+		return nil, err
 	}
-	return minutes, nil
+	return &domain.PomodoroTodayStats{
+		TotalMinutes:  stats.TotalMinutes,
+		TotalSessions: stats.TotalSessions,
+	}, nil
 }

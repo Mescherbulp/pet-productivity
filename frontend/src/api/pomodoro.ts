@@ -1,16 +1,15 @@
 import { fetchClient } from './client';
 
-export interface TodayStats {
-  total_minutes_today: number;
-}
-
-export async function getTodayStats(): Promise<TodayStats> {
-  return fetchClient('/pomodoro/today');
-}
-
-export async function finishSession(task_description: string, duration_minutes: number) {
+export const finishSession = async (taskDescription: string, durationMinutes: number) => {
   return fetchClient('/pomodoro/finish', {
     method: 'POST',
-    body: JSON.stringify({ task_description, duration_minutes }),
+    body: JSON.stringify({
+      task_description: taskDescription,
+      duration_minutes: durationMinutes,
+    }),
   });
-}
+};
+
+export const getTodayStats = async (): Promise<{ total_minutes_today: number, total_sessions_today: number }> => {
+  return fetchClient('/pomodoro/today');
+};

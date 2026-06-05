@@ -16,12 +16,17 @@ type PomodoroSession struct {
 	CompletedAt     time.Time `json:"completed_at"`
 }
 
+type PomodoroTodayStats struct {
+	TotalMinutes  int32 `json:"total_minutes_today"`
+	TotalSessions int32 `json:"total_sessions_today"`
+}
+
 type PomodoroRepository interface {
 	CreatePomodoroSession(ctx context.Context, arg postgres.CreatePomodoroSessionParams) (postgres.PomodoroSession, error)
-	GetTodayPomodoroMinutes(ctx context.Context, userID uuid.UUID) (int32, error)
+	GetTodayPomodoroStats(ctx context.Context, userID uuid.UUID) (postgres.GetTodayPomodoroStatsRow, error)
 }
 
 type PomodoroUseCase interface {
 	SaveSession(ctx context.Context, userID uuid.UUID, desc string, duration int32) (*PomodoroSession, error)
-	GetTodayStats(ctx context.Context, userID uuid.UUID) (int32, error)
+	GetTodayStats(ctx context.Context, userID uuid.UUID) (*PomodoroTodayStats, error)
 }

@@ -51,11 +51,12 @@ func (h *PomodoroHandler) FinishSession(w http.ResponseWriter, r *http.Request) 
 func (h *PomodoroHandler) GetTodayStats(w http.ResponseWriter, r *http.Request) {
 	userID := r.Context().Value(middleware.UserIDKey).(uuid.UUID)
 
-	minutes, err := h.uc.GetTodayStats(r.Context(), userID)
+	stats, err := h.uc.GetTodayStats(r.Context(), userID)
 	if err != nil {
 		http.Error(w, err.Error(), http.StatusInternalServerError)
 		return
 	}
 
-	json.NewEncoder(w).Encode(map[string]int32{"total_minutes_today": minutes})
+	w.Header().Set("Content-Type", "application/json")
+	json.NewEncoder(w).Encode(stats)
 }

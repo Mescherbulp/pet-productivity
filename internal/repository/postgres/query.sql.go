@@ -292,6 +292,26 @@ func (q *Queries) GetTodayPomodoroMinutes(ctx context.Context, userID uuid.UUID)
 	return total_minutes, err
 }
 
+const getTodayPomodoroStats = `-- name: GetTodayPomodoroStats :one
+SELECT 
+    COALESCE(SUM(duration_minutes), 0)::int AS total_minutes,
+    COUNT(id)::int AS total_sessions
+FROM pomodoro_sessions
+WHERE user_id = $1 AND completed_at::date = CURRENT_DATE
+`
+
+type GetTodayPomodoroStatsRow struct {
+	TotalMinutes  int32 `json:"total_minutes"`
+	TotalSessions int32 `json:"total_sessions"`
+}
+
+func (q *Queries) GetTodayPomodoroStats(ctx context.Context, userID uuid.UUID) (GetTodayPomodoroStatsRow, error) {
+	row := q.db.QueryRow(ctx, getTodayPomodoroStats, userID)
+	var i GetTodayPomodoroStatsRow
+	err := row.Scan(&i.TotalMinutes, &i.TotalSessions)
+	return i, err
+}
+
 const getUserByEmail = `-- name: GetUserByEmail :one
 SELECT id, email, password_hash, created_at 
 FROM users 
