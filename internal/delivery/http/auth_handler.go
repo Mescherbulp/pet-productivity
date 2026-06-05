@@ -23,6 +23,7 @@ func NewAuthHandler(authUC domain.AuthUseCase) *AuthHandler {
 func (h *AuthHandler) RegisterRoutes(r chi.Router) {
 	r.Post("/register", h.Register)
 	r.Post("/login", h.Login)
+	r.Post("/logout", h.Logout)
 }
 
 // Структуры для парсинга входящего JSON
@@ -76,6 +77,20 @@ func (h *AuthHandler) Login(w http.ResponseWriter, r *http.Request) {
 	w.Header().Set("Content-Type", "application/json")
 	json.NewEncoder(w).Encode(map[string]string{"message": "success"})
 }
+
+func (h *AuthHandler) Logout(w http.ResponseWriter, r *http.Request) {
+	http.SetCookie(w, &http.Cookie{
+		Name:     "jwt",
+		Value:    "",
+		Expires:  time.Unix(0, 0),
+		HttpOnly: true,
+		Secure:   false,
+		SameSite: http.SameSiteLaxMode,
+		Path:     "/",
+	})
+	w.WriteHeader(http.StatusOK)
+}
+
 
 func (h *AuthHandler) Me(w http.ResponseWriter, r *http.Request) {
 	// Достаем user_id из контекста (он там благодаря AuthMiddleware)

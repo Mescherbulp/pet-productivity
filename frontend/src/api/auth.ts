@@ -19,6 +19,12 @@ export const register = async (data: AuthRequest) => {
   });
 };
 
+export const logout = async () => {
+  return fetchClient('/logout', {
+    method: 'POST',
+  });
+};
+
 export const checkAuth = async () => {
   return fetchClient('/auth/me', {
     method: 'GET',

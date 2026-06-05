@@ -1,5 +1,5 @@
 import { createContext, useContext, useState, useEffect, type ReactNode } from 'react';
-import { checkAuth } from '../api/auth';
+import { checkAuth, logout as apiLogout } from '../api/auth';
 
 interface AuthContextType {
   isAuthenticated: boolean;
@@ -30,9 +30,15 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   }, []);
 
   const login = () => setIsAuthenticated(true);
-  const logout = () => {
-    // Здесь позже можно добавить вызов /api/logout для удаления куки на сервере
-    setIsAuthenticated(false);
+  
+  const logout = async () => {
+    try {
+      await apiLogout();
+    } catch (error) {
+      console.error('Logout failed', error);
+    } finally {
+      setIsAuthenticated(false);
+    }
   };
 
   return (

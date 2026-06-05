@@ -2,7 +2,7 @@ import { useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { login, register } from '../api/auth';
 import { ApiError } from '../api/client';
-import { Lock, Mail } from 'lucide-react'; // Импортируем красивые иконки
+import { Lock, Mail, Eye, EyeOff } from 'lucide-react'; // Импортируем красивые иконки
 import { useAuth } from '../context/AuthContext';
 
 export default function Auth() {
@@ -10,6 +10,7 @@ export default function Auth() {
   const [isLogin, setIsLogin] = useState(true); // Переключатель: Вход или Регистрация
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
+  const [showPassword, setShowPassword] = useState(false); // Новое состояние для переключения видимости пароля
   const [error, setError] = useState('');
   const [isLoading, setIsLoading] = useState(false); // Для блокировки кнопки во время запроса
   
@@ -59,7 +60,7 @@ export default function Auth() {
         {/* Блок вывода ошибки */}
         {error && (
           <div className="bg-red-500/10 border border-red-500/50 text-red-400 p-3 rounded-lg text-sm mb-4 text-center">
-            {error}
+            Неверный логин или пароль
           </div>
         )}
 
@@ -93,13 +94,21 @@ export default function Auth() {
               </div>
               <input
                 id="password"
-                type="password"
+                type={showPassword ? 'text' : 'password'}
                 required
                 value={password}
                 onChange={(e) => setPassword(e.target.value)}
-                className="w-full bg-gray-900 border border-gray-700 text-white rounded-xl py-2 pl-10 pr-3 focus:outline-none focus:border-blue-500 focus:ring-1 focus:ring-blue-500 transition-colors"
+                className="w-full bg-gray-900 border border-gray-700 text-white rounded-xl py-2 pl-10 pr-10 focus:outline-none focus:border-blue-500 focus:ring-1 focus:ring-blue-500 transition-colors"
                 placeholder="••••••••"
               />
+              <button
+                type="button"
+                className="absolute inset-y-0 right-0 pr-3 flex items-center text-gray-500 hover:text-white focus:outline-none"
+                onClick={() => setShowPassword(!showPassword)}
+                aria-label={showPassword ? 'Скрыть пароль' : 'Показать пароль'}
+              >
+                {showPassword ? <EyeOff size={18} /> : <Eye size={18} />}
+              </button>
             </div>
           </div>
 
