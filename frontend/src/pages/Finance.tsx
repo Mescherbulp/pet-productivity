@@ -1,33 +1,41 @@
 import { useState, useEffect, useRef } from 'react';
-import { Send, TrendingDown, TrendingUp, Trash2 } from 'lucide-react';
+import { Send, TrendingDown, TrendingUp, Trash2, WifiOff, Cloud } from 'lucide-react';
 import toast from 'react-hot-toast';
 import { getTransactions, addTransaction, deleteTransaction, type Transaction } from '../api/finance';
+import { getOfflineQueue, addToOfflineQueue, removeFromOfflineQueue } from '../api/offlineQueue';
+
+type FinanceTransaction = Transaction & { isOffline?: boolean };
 
 export default function Finance() {
-  const [transactions, setTransactions] = useState<Transaction[]>([]);
+  const [transactions, setTransactions] = useState<FinanceTransaction[]>([]);
   const [inputText, setInputText] = useState('');
   const [isLoading, setIsLoading] = useState(true);
+  
+  // Состояние сети
+  const [isOnline, setIsOnline] = useState(navigator.onLine);
 
-  // Ссылка на конец списка, чтобы авто-скроллить вниз, как в мессенджерах
   const messagesEndRef = useRef<HTMLDivElement>(null);
+  const scrollToBottom = () => messagesEndRef.current?.scrollIntoView({ behavior: 'smooth' });
 
-  const scrollToBottom = () => {
-    messagesEndRef.current?.scrollIntoView({ behavior: 'smooth' });
-  };
-
-  // Загружаем историю при открытии страницы
+  // 1. Слушаем статус сети
   useEffect(() => {
-    const fetchHistory = async () => {
-      try {
-        const data = await getTransactions();
-        // Сервер отдает свежие первыми (DESC), а в чате мы хотим видеть их внизу, поэтому переворачиваем массив
-        setTransactions(data ? data.reverse() : []);
-      } catch (error) {
-        console.error('Failed to load transactions', error);
-      } finally {
-        setIsLoading(false);
-      }
+    const handleOnline = () => {
+      setIsOnline(true);
+      syncOfflineData(); // Как только сеть появилась - синхронизируем!
     };
+    const handleOffline = () => setIsOnline(false);
+
+    window.addEventListener('online', handleOnline);
+    window.addEventListener('offline', handleOffline);
+
+    return () => {
+      window.removeEventListener('online', handleOnline);
+      window.removeEventListener('offline', handleOffline);
+    };
+  }, []);
+
+  // 2. Загрузка данных и локальной очереди
+  useEffect(() => {
     fetchHistory();
   }, []);
 
@@ -35,43 +43,114 @@ export default function Finance() {
     scrollToBottom();
   }, [transactions]);
 
+  const getParsedOfflineTxs = (): FinanceTransaction[] => {
+    const offlineQ = getOfflineQueue();
+    return offlineQ.map(q => {
+      const match = q.text.match(/^([+-]?\d+(?:\.\d+)?)\s+(.+)$/);
+      return {
+        id: q.id,
+        amount: match ? parseFloat(match[1]) : 0,
+        description: match ? match[2] : q.text,
+        tags: [],
+        created_at: q.created_at,
+        isOffline: true
+      };
+    });
+  }
+
+  const fetchHistory = async () => {
+    try {
+      const data = await getTransactions();
+      const serverTxs = data ? data.reverse() : [];
+      const offlineTxs = getParsedOfflineTxs();
+      setTransactions([...serverTxs, ...offlineTxs]);
+    } catch (error) {
+      console.error('Failed to load online transactions, loading offline only', error);
+      const offlineTxs = getParsedOfflineTxs();
+      setTransactions(offlineTxs);
+    } finally {
+      setIsLoading(false);
+    }
+  };
+
+  // 3. Функция фоновой синхронизации
+  const syncOfflineData = async () => {
+    const queue = getOfflineQueue();
+    if (queue.length === 0) return;
+
+    toast('Синхронизация данных...', { icon: '🔄' });
+    let successCount = 0;
+
+    for (const item of queue) {
+      try {
+        await addTransaction(item.text);
+        removeFromOfflineQueue(item.id);
+        successCount++;
+      } catch (e) {
+        console.error('Failed to sync item', item);
+        // Если ошибка в формате - лучше удалить из очереди, чтобы не застряло навсегда
+        removeFromOfflineQueue(item.id); 
+      }
+    }
+
+    if (successCount > 0) {
+      toast.success(`Синхронизировано транзакций: ${successCount}`);
+      fetchHistory(); // Перезапрашиваем историю, чтобы получить настоящие ID от базы
+    }
+  };
+
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!inputText.trim()) return;
 
     const currentText = inputText;
-    setInputText(''); // Мгновенно очищаем инпут для лучшего UX
+    setInputText('');
 
+    if (!isOnline) {
+      // --- ОФЛАЙН РЕЖИМ ---
+      const tempId = `temp-${Date.now()}`;
+      addToOfflineQueue({ id: tempId, text: currentText, created_at: new Date().toISOString() });
+      toast('Сохранено локально', { icon: '☁️' });
+      fetchHistory(); // Перерисовываем UI
+      return;
+    }
+
+    // --- ОНЛАЙН РЕЖИМ ---
     try {
       const newTx = await addTransaction(currentText);
-      // Добавляем новую транзакцию в конец списка
       setTransactions((prev) => [...prev, newTx]);
     } catch (error) {
-      console.error('Failed to add transaction', error);
-      // Если ошибка, возвращаем текст обратно в инпут
-      try {
-      const newTx = await addTransaction(currentText);
-      setTransactions((prev) => [...prev, newTx]);
-      } catch (error) {
+      // Если словили сетевую ошибку даже когда isOnline === true (например, сервер упал)
+      if (error instanceof TypeError) {
+        const tempId = `temp-${Date.now()}`;
+        addToOfflineQueue({ id: tempId, text: currentText, created_at: new Date().toISOString() });
+        toast('Сервер недоступен. Сохранено локально', { icon: '☁️' });
+        fetchHistory();
+      } else {
         setInputText(currentText);
-        toast.error('Ошибка формата (напр: -150 Кофе #еда)');
+        toast.error('Ошибка добавления. Проверьте формат');
       }
     }
   };
 
-  const handleDelete = async (id: string) => {
-  // Оптимистичное удаление из UI
-  const previous = [...transactions];
-  setTransactions(transactions.filter(tx => tx.id !== id));
-  
-  try {
-    await deleteTransaction(id);
-    toast.success('Транзакция удалена');
-  } catch (error) {
-    // Если на сервере ошибка - возвращаем как было
-    setTransactions(previous);
-    toast.error('Не удалось удалить транзакцию');
-  }
+  const handleDelete = async (id: string, isOffline?: boolean) => {
+    if (isOffline) {
+      // Удаляем из локальной очереди, если еще не отправили
+      removeFromOfflineQueue(id);
+      fetchHistory();
+      toast.success('Локальная транзакция удалена');
+      return;
+    }
+
+    const previous = [...transactions];
+    setTransactions(transactions.filter(tx => tx.id !== id));
+    try {
+      await deleteTransaction(id);
+      toast.success('Транзакция удалена');
+    } catch (error) {
+      setTransactions(previous);
+      toast.error('Не удалось удалить');
+    }
   };
 
   if (isLoading) return <div className="text-center mt-10">Загрузка...</div>;
@@ -79,29 +158,31 @@ export default function Finance() {
   return (
     <div className="flex flex-col h-full relative">
       
-      {/* Зона ленты транзакций */}
-      <div className="flex-1 overflow-y-auto pb-20 space-y-3 scrollbar-hide">
+      {/* Плашка "Нет сети" */}
+      {!isOnline && (
+        <div className="bg-red-500/20 text-red-400 text-xs font-bold text-center py-1 flex items-center justify-center gap-2">
+          <WifiOff size={14} /> Работаем в офлайн-режиме
+        </div>
+      )}
+
+      {/* Лента транзакций */}
+      <div className="flex-1 overflow-y-auto pb-20 space-y-3 scrollbar-hide pt-2 px-2">
         {transactions.length === 0 ? (
-          <div className="text-center text-gray-500 mt-10">
-            Список пуст. Добавьте первую транзакцию!<br/>
-            <span className="text-sm">Например: -500 Такси #транспорт</span>
-          </div>
+          <div className="text-center text-gray-500 mt-10">Список пуст.</div>
         ) : (
           transactions.map((tx) => {
             const isIncome = tx.amount > 0;
             return (
-              // Добавляем group, чтобы показывать корзину при наведении/активности
               <div 
                 key={tx.id} 
                 className={`group relative p-3 rounded-2xl max-w-[85%] ${
                   isIncome 
                     ? 'bg-emerald-900/40 border border-emerald-800/50 self-start mr-auto' 
                     : 'bg-gray-800 border border-gray-700 self-end ml-auto'
-                }`}
+                } ${tx.isOffline ? 'opacity-60 border-dashed' : ''}`} /* <-- Офлайн транзакции полупрозрачные и пунктирные */
               >
-                {/* Кнопка удаления (Абсолютное позиционирование сбоку) */}
                 <button 
-                  onClick={() => handleDelete(tx.id)}
+                  onClick={() => handleDelete(tx.id, tx.isOffline)}
                   className={`absolute top-1/2 -translate-y-1/2 p-2 bg-red-500/10 text-red-400 rounded-full opacity-0 group-hover:opacity-100 transition-opacity ${
                     isIncome ? '-right-10' : '-left-10'
                   }`}
@@ -114,6 +195,7 @@ export default function Finance() {
                   <span className={`font-bold text-lg ${isIncome ? 'text-emerald-400' : 'text-gray-100'}`}>
                     {tx.amount} ₽
                   </span>
+                  {tx.isOffline && <Cloud size={14} className="text-gray-500 ml-auto" aria-label="Ожидает отправки" />}
                 </div>
                 
                 <p className="text-gray-300 text-sm">{tx.description}</p>
@@ -137,14 +219,14 @@ export default function Finance() {
         <div ref={messagesEndRef} />
       </div>
 
-      {/* Зона ввода (прилеплена к низу) */}
-      <div className="absolute bottom-0 left-0 right-0 bg-gray-900 pt-2 border-t border-gray-800">
+      {/* Зона ввода */}
+      <div className="absolute bottom-0 left-0 right-0 bg-gray-900 pt-2 border-t border-gray-800 px-2">
         <form onSubmit={handleSubmit} className="flex items-center gap-2">
           <input
             type="text"
             value={inputText}
             onChange={(e) => setInputText(e.target.value)}
-            placeholder="-150 Кофе #еда"
+            placeholder={isOnline ? "-150 Кофе #еда" : "Записать офлайн..."}
             className="flex-1 bg-gray-800 text-white rounded-full py-3 px-4 focus:outline-none focus:ring-1 focus:ring-blue-500 border border-gray-700"
             autoComplete="off"
           />
