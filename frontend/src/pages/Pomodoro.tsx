@@ -189,7 +189,7 @@ export default function Pomodoro() {
           <Target size={14}/> Сегодня закрыто
         </span>
         <div className="text-2xl font-bold text-emerald-400">
-          {todaySessions} <span className="text-sm font-normal text-gray-400">пом.</span>
+          {todaySessions} <span className="text-sm font-normal text-gray-400">🍅</span>
         </div>
       </div>
 
