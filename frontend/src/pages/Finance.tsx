@@ -166,7 +166,7 @@ export default function Finance() {
       )}
 
       {/* Лента транзакций */}
-      <div className="flex-1 overflow-y-auto pb-20 space-y-3 scrollbar-hide pt-2 px-2">
+      <div className="flex-1 overflow-y-auto pb-36 space-y-3 scrollbar-hide pt-2 px-2">
         {transactions.length === 0 ? (
           <div className="text-center text-gray-500 mt-10">Список пуст.</div>
         ) : (
@@ -220,24 +220,28 @@ export default function Finance() {
       </div>
 
       {/* Зона ввода */}
-      <div className="absolute bottom-0 left-0 right-0 bg-gray-900 pt-2 border-t border-gray-800 px-2">
-        <form onSubmit={handleSubmit} className="flex items-center gap-2">
-          <input
-            type="text"
-            value={inputText}
-            onChange={(e) => setInputText(e.target.value)}
-            placeholder={isOnline ? "-150 Кофе #еда" : "Записать офлайн..."}
-            className="flex-1 bg-gray-800 text-white rounded-full py-3 px-4 focus:outline-none focus:ring-1 focus:ring-blue-500 border border-gray-700"
-            autoComplete="off"
-          />
-          <button 
-            type="submit" 
-            disabled={!inputText.trim()}
-            className="bg-blue-600 hover:bg-blue-500 disabled:opacity-50 text-white p-3 rounded-full transition-colors flex items-center justify-center"
-          >
-            <Send size={20} />
-          </button>
-        </form>
+      <div className="absolute inset-x-0 bottom-0 z-10 pointer-events-none bg-gray-900 rounded-t-full">
+        <div className="px-2 pb-2 -mt-2 pointer-events-auto">
+          <div className="rounded-[1.5rem] border border-gray-700/80 bg-gray-900/95 backdrop-blur-md shadow-[0_-12px_40px_rgba(0,0,0,0.35)] px-2 pt-2 pb-[calc(0.75rem+env(safe-area-inset-bottom))]">
+            <form onSubmit={handleSubmit} className="flex items-center gap-2">
+              <input
+                type="text"
+                value={inputText}
+                onChange={(e) => setInputText(e.target.value)}
+                placeholder={isOnline ? "-150 Кофе #еда" : "Записать офлайн..."}
+                className="flex-1 bg-gray-800 text-white rounded-full py-3 px-4 focus:outline-none focus:ring-1 focus:ring-blue-500 border border-gray-700 shadow-inner"
+                autoComplete="off"
+              />
+              <button 
+                type="submit" 
+                disabled={!inputText.trim()}
+                className="bg-blue-600 hover:bg-blue-500 disabled:opacity-50 text-white p-3 rounded-full transition-colors flex items-center justify-center shadow-lg shadow-blue-900/30"
+              >
+                <Send size={20} />
+              </button>
+            </form>
+          </div>
+        </div>
       </div>
 
     </div>
