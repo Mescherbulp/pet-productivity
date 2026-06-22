@@ -1,8 +1,12 @@
 package http
 
 import (
+	"encoding/csv"
 	"encoding/json"
+	"fmt"
 	"net/http"
+	"strings"
+	"time"
 
 	"github.com/go-chi/chi/v5"
 	"github.com/google/uuid"
@@ -22,6 +26,7 @@ func NewFinanceHandler(financeUC domain.FinanceUseCase) *FinanceHandler {
 func (h *FinanceHandler) RegisterRoutes(r chi.Router) {
 	r.Post("/transactions", h.AddTransaction)
 	r.Get("/transactions", h.GetTransactions)
+	r.Get("/transactions/export", h.ExportTransactionsCSV)
 	r.Delete("/transactions/{id}", h.DeleteTransaction)
 }
 
@@ -31,7 +36,7 @@ type addTransactionRequest struct {
 }
 
 func (h *FinanceHandler) AddTransaction(w http.ResponseWriter, r *http.Request) {
-	// 1. Достаем user_id из контекста. 
+	// 1. Достаем user_id из контекста.
 	// Мы уверены, что он там есть и он правильного типа, так как запрос прошел через AuthMiddleware
 	userID, ok := r.Context().Value(middleware.UserIDKey).(uuid.UUID)
 	if !ok {
@@ -72,6 +77,50 @@ func (h *FinanceHandler) GetTransactions(w http.ResponseWriter, r *http.Request)
 
 	w.Header().Set("Content-Type", "application/json")
 	json.NewEncoder(w).Encode(txs)
+}
+
+func (h *FinanceHandler) ExportTransactionsCSV(w http.ResponseWriter, r *http.Request) {
+	userID, ok := r.Context().Value(middleware.UserIDKey).(uuid.UUID)
+	if !ok {
+		http.Error(w, "Unauthorized: missing user_id in context", http.StatusUnauthorized)
+		return
+	}
+
+	txs, err := h.financeUC.GetAllTransactions(r.Context(), userID)
+	if err != nil {
+		http.Error(w, err.Error(), http.StatusInternalServerError)
+		return
+	}
+
+	filename := fmt.Sprintf("finance-transactions-%s.csv", time.Now().Format("2006-01-02"))
+	w.Header().Set("Content-Type", "text/csv; charset=utf-8")
+	w.Header().Set("Content-Disposition", fmt.Sprintf("attachment; filename=%q", filename))
+
+	csvWriter := csv.NewWriter(w)
+	defer csvWriter.Flush()
+
+	if err := csvWriter.Write([]string{"date", "time", "amount", "description", "tags"}); err != nil {
+		http.Error(w, err.Error(), http.StatusInternalServerError)
+		return
+	}
+
+	for _, tx := range txs {
+		if err := csvWriter.Write([]string{
+			tx.CreatedAt.Format("2006-01-02"),
+			tx.CreatedAt.Format("15:04:05"),
+			fmt.Sprintf("%.2f", tx.Amount),
+			tx.Description,
+			strings.Join(tx.Tags, ","),
+		}); err != nil {
+			http.Error(w, err.Error(), http.StatusInternalServerError)
+			return
+		}
+	}
+
+	if err := csvWriter.Error(); err != nil {
+		http.Error(w, err.Error(), http.StatusInternalServerError)
+		return
+	}
 }
 
 func (h *FinanceHandler) DeleteTransaction(w http.ResponseWriter, r *http.Request) {

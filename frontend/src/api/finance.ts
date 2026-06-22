@@ -24,3 +24,25 @@ export const deleteTransaction = async (id: string): Promise<void> => {
     method: 'DELETE',
   });
 };
+
+export const exportTransactionsCsv = async (): Promise<void> => {
+  const response = await fetch('/api/finance/transactions/export', {
+    method: 'GET',
+    credentials: 'include',
+  });
+
+  if (!response.ok) {
+    throw new Error('Failed to export transactions');
+  }
+
+  const blob = await response.blob();
+  const downloadUrl = URL.createObjectURL(blob);
+  const link = document.createElement('a');
+
+  link.href = downloadUrl;
+  link.download = `finance-transactions-${new Date().toISOString().slice(0, 10)}.csv`;
+  document.body.appendChild(link);
+  link.click();
+  link.remove();
+  URL.revokeObjectURL(downloadUrl);
+};

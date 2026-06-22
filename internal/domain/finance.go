@@ -22,6 +22,7 @@ type Transaction struct {
 type FinanceRepository interface {
 	CreateTransaction(ctx context.Context, arg postgres.CreateTransactionParams) (postgres.Transaction, error)
 	ListTransactions(ctx context.Context, arg postgres.ListTransactionsParams) ([]postgres.Transaction, error)
+	ListAllTransactions(ctx context.Context, userID uuid.UUID) ([]postgres.Transaction, error)
 }
 
 // Интерфейс бизнес-логики
@@ -29,6 +30,7 @@ type FinanceUseCase interface {
 	ParseAndAdd(ctx context.Context, userID uuid.UUID, input string) (*Transaction, error)
 	// Добавляем получение списка:
 	GetTransactions(ctx context.Context, userID uuid.UUID, limit, offset int32) ([]Transaction, error)
-	
+	GetAllTransactions(ctx context.Context, userID uuid.UUID) ([]Transaction, error)
+
 	DeleteTransaction(ctx context.Context, userID, txID uuid.UUID) error
 }

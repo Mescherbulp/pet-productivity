@@ -20,6 +20,12 @@ WHERE user_id = $1
 ORDER BY created_at DESC
 LIMIT $2 OFFSET $3;
 
+-- name: ListAllTransactions :many
+SELECT id, user_id, amount, description, tags, created_at
+FROM transactions
+WHERE user_id = $1
+ORDER BY created_at DESC;
+
 -- name: CreatePomodoroSession :one
 INSERT INTO pomodoro_sessions (user_id, task_description, duration_minutes)
 VALUES ($1, $2, $3)

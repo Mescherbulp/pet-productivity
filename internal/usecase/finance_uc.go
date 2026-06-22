@@ -22,7 +22,7 @@ func NewFinanceUseCase(repo domain.FinanceRepository) domain.FinanceUseCase {
 	return &financeUseCase{repo: repo}
 }
 
-// Регулярка: ищет в начале строки число с опциональным знаком (например -150 или +3000), 
+// Регулярка: ищет в начале строки число с опциональным знаком (например -150 или +3000),
 // затем пробелы, затем остальной текст
 var inputRegex = regexp.MustCompile(`^([+-]?\d+(?:\.\d+)?)\s+(.+)$`)
 
@@ -96,7 +96,7 @@ func (u *financeUseCase) GetTransactions(ctx context.Context, userID uuid.UUID, 
 	for i, tx := range pgTxs {
 		// Конвертируем Numeric из Postgres обратно в обычный Float64
 		val, _ := tx.Amount.Float64Value()
-		
+
 		res[i] = domain.Transaction{
 			ID:          tx.ID,
 			UserID:      tx.UserID,
@@ -106,6 +106,29 @@ func (u *financeUseCase) GetTransactions(ctx context.Context, userID uuid.UUID, 
 			CreatedAt:   tx.CreatedAt.Time,
 		}
 	}
+	return res, nil
+}
+
+func (u *financeUseCase) GetAllTransactions(ctx context.Context, userID uuid.UUID) ([]domain.Transaction, error) {
+	pgTxs, err := u.repo.ListAllTransactions(ctx, userID)
+	if err != nil {
+		return nil, err
+	}
+
+	res := make([]domain.Transaction, len(pgTxs))
+	for i, tx := range pgTxs {
+		val, _ := tx.Amount.Float64Value()
+
+		res[i] = domain.Transaction{
+			ID:          tx.ID,
+			UserID:      tx.UserID,
+			Amount:      val.Float64,
+			Description: tx.Description,
+			Tags:        tx.Tags,
+			CreatedAt:   tx.CreatedAt.Time,
+		}
+	}
+
 	return res, nil
 }
 

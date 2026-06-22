@@ -1,10 +1,12 @@
 import { useState, useEffect } from 'react';
-import { BarChart2, TrendingUp, TrendingDown, Brain, Star, LogOut } from 'lucide-react';
+import { BarChart2, TrendingUp, TrendingDown, Brain, Star, LogOut, Download } from 'lucide-react';
 import { PieChart, Pie, Cell, ResponsiveContainer, Tooltip, Legend } from 'recharts';
 import { getSummary, type AnalyticsSummary } from '../api/analytics';
+import { exportTransactionsCsv } from '../api/finance';
 import { useAuth } from '../context/AuthContext';
 import HabitHeatmap from '../components/HabitHeatmap';
 import '../components/HabitHeatmap.css';
+import toast from 'react-hot-toast';
 
 const COLORS = ['#3b82f6', '#10b981', '#f59e0b', '#ef4444', '#8b5cf6', '#ec4899', '#06b6d4', '#64748b'];
 
@@ -19,6 +21,15 @@ export default function Analytics() {
       .catch(console.error)
       .finally(() => setIsLoading(false));
   }, []);
+
+  const handleExportCsv = async () => {
+    try {
+      await exportTransactionsCsv();
+      toast.success('CSV-файл скачивается');
+    } catch (error) {
+      toast.error('Не удалось выгрузить CSV');
+    }
+  };
 
   if (isLoading || !summary) return <div className="text-center mt-10">Сбор данных...</div>;
   console.log('Данные для графика:', summary.expenses_by_tag);
@@ -127,6 +138,16 @@ export default function Analytics() {
       )}
 
       <HabitHeatmap />
+
+      <div className="flex justify-end px-1 pt-1">
+        <button
+          type="button"
+          onClick={handleExportCsv}
+          className="inline-flex items-center gap-2 rounded-full border border-gray-700 bg-gray-800 px-3 py-2 text-xs font-semibold text-gray-200 transition-colors hover:bg-gray-700"
+        >
+          <Download size={14} /> Выгрузка финансов в CSV
+        </button>
+      </div>
     </div> 
   );
 }
