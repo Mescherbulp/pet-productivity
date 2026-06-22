@@ -114,3 +114,14 @@ SELECT
 FROM expanded
 GROUP BY tag
 ORDER BY total DESC;
+
+-- name: GetHabitHeatmap :many
+SELECT
+    completed_date::date,
+    COUNT(habit_id)::int AS count
+FROM habit_logs
+WHERE
+    user_id = $1 AND
+    completed_date >= date_trunc('day', NOW() - INTERVAL '1 year')
+GROUP BY completed_date
+ORDER BY completed_date;

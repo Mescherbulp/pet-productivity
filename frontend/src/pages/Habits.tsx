@@ -139,7 +139,7 @@ export default function Habits() {
           type="text"
           value={newTitle}
           onChange={(e) => setNewTitle(e.target.value)}
-          placeholder="Новая привычка (напр. Чтение 20 мин)"
+          placeholder="Новая привычка"
           className="flex-1 bg-gray-800 border border-gray-700 text-white rounded-xl px-4 py-3 focus:outline-none focus:border-blue-500"
         />
         <button 
@@ -227,6 +227,7 @@ export default function Habits() {
           ))
         )}
       </div>
+
     </div>
   );
 }

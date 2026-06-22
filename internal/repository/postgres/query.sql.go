@@ -215,6 +215,43 @@ func (q *Queries) GetFinanceSummary(ctx context.Context, userID uuid.UUID) (GetF
 	return i, err
 }
 
+const getHabitHeatmap = `-- name: GetHabitHeatmap :many
+SELECT
+    completed_date::date,
+    COUNT(habit_id)::int AS count
+FROM habit_logs
+WHERE
+    user_id = $1 AND
+    completed_date >= date_trunc('day', NOW() - INTERVAL '1 year')
+GROUP BY completed_date
+ORDER BY completed_date
+`
+
+type GetHabitHeatmapRow struct {
+	CompletedDate time.Time `json:"completed_date"`
+	Count         int32     `json:"count"`
+}
+
+func (q *Queries) GetHabitHeatmap(ctx context.Context, userID uuid.UUID) ([]GetHabitHeatmapRow, error) {
+	rows, err := q.db.Query(ctx, getHabitHeatmap, userID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []GetHabitHeatmapRow
+	for rows.Next() {
+		var i GetHabitHeatmapRow
+		if err := rows.Scan(&i.CompletedDate, &i.Count); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const getHabitLogs = `-- name: GetHabitLogs :many
 SELECT habit_id, completed_date
 FROM habit_logs

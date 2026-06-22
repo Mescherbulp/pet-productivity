@@ -8,9 +8,19 @@ export interface Habit {
   completed_dates: string[] | null; // Массив дат YYYY-MM-DD
 }
 
+export interface HabitHeatmapDatapoint {
+  date: string; // YYYY-MM-DD
+  count: number;
+}
+
+
 export const getHabits = async (): Promise<Habit[]> => {
   return fetchClient('/habits');
 };
+
+export const getHabitHeatmap = async (): Promise<HabitHeatmapDatapoint[]> => {
+  return fetchClient('/habits/heatmap');
+}
 
 export const createHabit = async (title: string, points: number): Promise<Habit> => {
   return fetchClient('/habits', {

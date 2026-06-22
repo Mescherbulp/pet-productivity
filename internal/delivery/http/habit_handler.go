@@ -22,10 +22,28 @@ func NewHabitHandler(uc domain.HabitUseCase) *HabitHandler {
 
 func (h *HabitHandler) RegisterRoutes(r chi.Router) {
 	r.Get("/", h.GetHabits)
+	r.Get("/heatmap", h.GetHabitHeatmap)
 	r.Post("/", h.CreateHabit)
 	r.Post("/{id}/toggle", h.ToggleHabit) // {id} - это параметр в URL
 	r.Put("/{id}", h.UpdateHabit)
 	r.Delete("/{id}", h.DeleteHabit)
+}
+
+func (h *HabitHandler) GetHabitHeatmap(w http.ResponseWriter, r *http.Request) {
+	userID := r.Context().Value(middleware.UserIDKey).(uuid.UUID)
+
+	heatmap, err := h.uc.GetHabitHeatmap(r.Context(), userID)
+	if err != nil {
+		http.Error(w, err.Error(), http.StatusInternalServerError)
+		return
+	}
+
+	if heatmap == nil {
+		heatmap = []domain.HabitHeatmapDatapoint{}
+	}
+
+	w.Header().Set("Content-Type", "application/json")
+	json.NewEncoder(w).Encode(heatmap)
 }
 
 type createHabitReq struct {

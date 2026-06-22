@@ -3,6 +3,8 @@ import { BarChart2, TrendingUp, TrendingDown, Brain, Star, LogOut } from 'lucide
 import { PieChart, Pie, Cell, ResponsiveContainer, Tooltip, Legend } from 'recharts';
 import { getSummary, type AnalyticsSummary } from '../api/analytics';
 import { useAuth } from '../context/AuthContext';
+import HabitHeatmap from '../components/HabitHeatmap';
+import '../components/HabitHeatmap.css';
 
 const COLORS = ['#3b82f6', '#10b981', '#f59e0b', '#ef4444', '#8b5cf6', '#ec4899', '#06b6d4', '#64748b'];
 
@@ -124,6 +126,7 @@ export default function Analytics() {
         </div>
       )}
 
-    </div> // Закрывающий тег страницы
+      <HabitHeatmap />
+    </div> 
   );
 }

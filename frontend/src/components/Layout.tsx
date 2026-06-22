@@ -21,12 +21,10 @@ export default function Layout() {
             <span className="text-[10px] font-medium uppercase tracking-wider">Финансы</span>
           </NavLink>
 
-          {/* --- НОВАЯ КНОПКА ТРЕКЕРА --- */}
           <NavLink to="/habits" className={({ isActive }) => `flex flex-col items-center gap-1 transition-colors ${isActive ? 'text-blue-400' : 'text-gray-500 hover:text-gray-300'}`}>
             <Target size={24} />
             <span className="text-[10px] font-medium uppercase tracking-wider">Привычки</span>
           </NavLink>
-          {/* ----------------------------- */}
 
           <NavLink to="/pomodoro" className={({ isActive }) => `flex flex-col items-center gap-1 transition-colors ${isActive ? 'text-rose-400' : 'text-gray-500 hover:text-gray-300'}`}>
             <Timer size={24} />

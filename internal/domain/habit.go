@@ -15,6 +15,11 @@ type Habit struct {
 	CreatedAt time.Time `json:"created_at"`
 }
 
+type HabitHeatmapDatapoint struct {
+	Date  string `json:"date"` // YYYY-MM-DD
+	Count int32  `json:"count"`
+}
+
 // Эту структуру мы будем отдавать на фронтенд (Привычка + массив дат, когда она выполнена)
 type HabitWithLogs struct {
 	Habit
@@ -27,6 +32,7 @@ type HabitRepository interface {
 	LogHabit(ctx context.Context, arg postgres.LogHabitParams) error
 	UnlogHabit(ctx context.Context, arg postgres.UnlogHabitParams) error
 	GetHabitLogs(ctx context.Context, arg postgres.GetHabitLogsParams) ([]postgres.GetHabitLogsRow, error)
+	GetHabitHeatmap(ctx context.Context, userID uuid.UUID) ([]postgres.GetHabitHeatmapRow, error)
 	UpdateHabit(ctx context.Context, arg postgres.UpdateHabitParams) error
 	DeleteHabit(ctx context.Context, arg postgres.DeleteHabitParams) error
 }
@@ -37,6 +43,7 @@ type HabitUseCase interface {
 	ToggleHabitLog(ctx context.Context, userID, habitID uuid.UUID, date time.Time, isCompleted bool) error
 	// Возвращает список привычек вместе с историей выполнения за указанный период
 	GetHabitsWithLogs(ctx context.Context, userID uuid.UUID, startDate, endDate time.Time) ([]HabitWithLogs, error)
+	GetHabitHeatmap(ctx context.Context, userID uuid.UUID) ([]HabitHeatmapDatapoint, error)
 	// удаление привычки
 	UpdateHabit(ctx context.Context, userID, habitID uuid.UUID, title string) error
 	DeleteHabit(ctx context.Context, userID, habitID uuid.UUID) error

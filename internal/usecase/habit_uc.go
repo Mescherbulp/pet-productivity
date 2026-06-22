@@ -97,6 +97,23 @@ func (u *habitUseCase) GetHabitsWithLogs(ctx context.Context, userID uuid.UUID, 
 	return result, nil
 }
 
+func (u *habitUseCase) GetHabitHeatmap(ctx context.Context, userID uuid.UUID) ([]domain.HabitHeatmapDatapoint, error) {
+	rows, err := u.repo.GetHabitHeatmap(ctx, userID)
+	if err != nil {
+		return nil, err
+	}
+
+	result := make([]domain.HabitHeatmapDatapoint, len(rows))
+	for i, row := range rows {
+		result[i] = domain.HabitHeatmapDatapoint{
+			Date:  row.CompletedDate.Format("2006-01-02"),
+			Count: row.Count,
+		}
+	}
+
+	return result, nil
+}
+
 func (u *habitUseCase) UpdateHabit(ctx context.Context, userID, habitID uuid.UUID, title string) error {
 	return u.repo.UpdateHabit(ctx, postgres.UpdateHabitParams{
 		ID:     habitID,
