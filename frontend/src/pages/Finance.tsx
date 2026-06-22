@@ -1,7 +1,7 @@
 import { useState, useEffect, useRef } from 'react';
 import { Send, TrendingDown, TrendingUp, Trash2, WifiOff, Cloud } from 'lucide-react';
 import toast from 'react-hot-toast';
-import { getTransactions, addTransaction, deleteTransaction, type Transaction } from '../api/finance';
+import { getTransactions, addTransaction, suggestTags, deleteTransaction, type Transaction } from '../api/finance';
 import { getOfflineQueue, addToOfflineQueue, removeFromOfflineQueue } from '../api/offlineQueue';
 
 type FinanceTransaction = Transaction & { isOffline?: boolean };
@@ -9,13 +9,41 @@ type FinanceTransaction = Transaction & { isOffline?: boolean };
 export default function Finance() {
   const [transactions, setTransactions] = useState<FinanceTransaction[]>([]);
   const [inputText, setInputText] = useState('');
+    const [suggestions, setSuggestions] = useState<string[]>([]);
   const [isLoading, setIsLoading] = useState(true);
-  
   // Состояние сети
   const [isOnline, setIsOnline] = useState(navigator.onLine);
 
   const messagesEndRef = useRef<HTMLDivElement>(null);
   const scrollToBottom = () => messagesEndRef.current?.scrollIntoView({ behavior: 'smooth' });
+
+  // Эффект автодополнения (Debounce)
+    useEffect(() => {
+      if (!isOnline || inputText.trim().length < 3) {
+        setSuggestions([]);
+        return;
+      }
+
+      // Ищем описание (отрезаем сумму спереди, если она есть)
+      const match = inputText.match(/^([+-]?\d+(?:\.\d+)?)\s+(.+)$/);
+      const textToAnalyze = match ? match[2] : inputText;
+
+      const timer = setTimeout(async () => {
+        try {
+          const tags = await suggestTags(textToAnalyze);
+          
+          // Отфильтровываем теги, которые пользователь УЖЕ написал сам
+          const explicitTags = textToAnalyze.match(/#\w+/g)?.map(t => t.slice(1)) || [];
+          const newSuggestions = tags.filter(t => !explicitTags.includes(t));
+          
+          setSuggestions(newSuggestions);
+        } catch (e) {
+          console.error('Ошибка получения подсказок', e);
+        }
+      }, 300); // Ждем 300мс после того как юзер перестал печатать
+
+    return () => clearTimeout(timer);
+  }, [inputText, isOnline]);
 
   // 1. Слушаем статус сети
   useEffect(() => {
@@ -133,6 +161,13 @@ export default function Finance() {
     }
   };
 
+  const handleAddSuggestion = (tag: string) => {
+    // Дописываем тег в конец инпута и ставим фокус
+    setInputText(prev => prev + ` #${tag}`);
+    // Убираем эту подсказку из списка
+    setSuggestions(prev => prev.filter(t => t !== tag));
+  };
+
   const handleDelete = async (id: string, isOffline?: boolean) => {
     if (isOffline) {
       // Удаляем из локальной очереди, если еще не отправили
@@ -223,6 +258,23 @@ export default function Finance() {
       <div className="absolute inset-x-0 bottom-0 z-10 pointer-events-none bg-gray-900 rounded-t-full">
         <div className="px-2 pb-2 -mt-2 pointer-events-auto">
           <div className="rounded-[1.5rem] border border-gray-700/80 bg-gray-900/95 backdrop-blur-md shadow-[0_-12px_40px_rgba(0,0,0,0.35)] px-2 pt-2 pb-[calc(0.75rem+env(safe-area-inset-bottom))]">
+            {/* --- НОВЫЙ БЛОК: Подсказки тегов --- */}
+            {suggestions.length > 0 && (
+              <div className="flex gap-2 mb-2 px-2 overflow-x-auto scrollbar-hide">
+                {suggestions.map(tag => (
+                  <button
+                    key={tag}
+                    type="button"
+                    onClick={() => handleAddSuggestion(tag)}
+                    className="bg-blue-600/20 text-blue-400 border border-blue-500/30 px-3 py-1 rounded-full text-xs font-medium whitespace-nowrap transition-colors hover:bg-blue-600/40"
+                  >
+                    + #{tag}
+                  </button>
+                ))}
+              </div>
+            )}
+            {/* ----------------------------------- */}
+            
             <form onSubmit={handleSubmit} className="flex items-center gap-2">
               <input
                 type="text"

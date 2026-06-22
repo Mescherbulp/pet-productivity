@@ -27,6 +27,7 @@ func (h *FinanceHandler) RegisterRoutes(r chi.Router) {
 	r.Post("/transactions", h.AddTransaction)
 	r.Get("/transactions", h.GetTransactions)
 	r.Get("/transactions/export", h.ExportTransactionsCSV)
+	r.Get("/transactions/suggest", h.SuggestTags)
 	r.Delete("/transactions/{id}", h.DeleteTransaction)
 }
 
@@ -121,6 +122,29 @@ func (h *FinanceHandler) ExportTransactionsCSV(w http.ResponseWriter, r *http.Re
 		http.Error(w, err.Error(), http.StatusInternalServerError)
 		return
 	}
+}
+
+func (h *FinanceHandler) SuggestTags(w http.ResponseWriter, r *http.Request) {
+	// Берем текст из query-параметра: ?text=Кофе
+	text := r.URL.Query().Get("text")
+	if text == "" {
+		json.NewEncoder(w).Encode([]string{})
+		return
+	}
+
+	tags, err := h.financeUC.SuggestTags(r.Context(), text)
+	if err != nil {
+		http.Error(w, err.Error(), http.StatusInternalServerError)
+		return
+	}
+
+	// Если tags == nil, возвращаем пустой массив
+	if tags == nil {
+		tags = []string{}
+	}
+
+	w.Header().Set("Content-Type", "application/json")
+	json.NewEncoder(w).Encode(tags)
 }
 
 func (h *FinanceHandler) DeleteTransaction(w http.ResponseWriter, r *http.Request) {

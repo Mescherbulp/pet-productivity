@@ -26,6 +26,49 @@ func NewFinanceUseCase(repo domain.FinanceRepository) domain.FinanceUseCase {
 // затем пробелы, затем остальной текст
 var inputRegex = regexp.MustCompile(`^([+-]?\d+(?:\.\d+)?)\s+(.+)$`)
 
+// Словарь: Корень слова -> Тег
+// Мы используем корни слов, чтобы покрыть падежи (например, "пятерочк" поймает "в пятерочке" и "пятерочка")
+var keywordToTag = map[string]string{
+	// Авто
+	"бензин": "авто", "азс": "авто", "лукойл": "авто", "газпром": "авто", "мойка": "авто", "парковк": "авто", "штраф": "авто", "заправк": "авто",
+	// Еда
+	"продукт": "еда", "пятерочк": "еда", "магнит": "еда", "ашан": "еда", "перекрест": "еда", 
+	"кофе": "еда", "кафе": "еда", "ресторан": "еда", "доставк": "еда", "вкусвилл": "еда", "шаурм": "еда",
+	// Дом
+	"комод": "дом", "мебель": "дом", "коммунал": "дом", "жкх": "дом", "интернет": "дом", "аренд": "дом", "икеа": "дом", "леруа": "дом",
+	// Транспорт
+	"такси": "транспорт", "метро": "транспорт", "автобус": "транспорт", "проезд": "транспорт", "яндекс.go": "транспорт",
+	// Здоровье
+	"аптек": "здоровье", "врач": "здоровье", "анализ": "здоровье", "стоматолог": "здоровье",
+	// Развлечения
+	"кино": "развлечения", "театр": "развлечения", "игр": "развлечения", "подписк": "развлечения",
+}
+
+// Функция-предсказатель тегов
+func autoPredictTags(description string) []string {
+	descLower := strings.ToLower(description)
+	var suggested []string
+	
+	for keyword, tag := range keywordToTag {
+		if strings.Contains(descLower, keyword) {
+			if !containsTag(suggested, tag) {
+				suggested = append(suggested, tag)
+			}
+		}
+	}
+	return suggested
+}
+
+// Вспомогательная функция проверки наличия элемента в массиве
+func containsTag(slice []string, val string) bool {
+	for _, item := range slice {
+		if item == val {
+			return true
+		}
+	}
+	return false
+}
+
 func (u *financeUseCase) ParseAndAdd(ctx context.Context, userID uuid.UUID, input string) (*domain.Transaction, error) {
 	// 1. Парсим строку
 	matches := inputRegex.FindStringSubmatch(strings.TrimSpace(input))
@@ -145,4 +188,9 @@ func (u *financeUseCase) DeleteTransaction(ctx context.Context, userID, txID uui
 	}
 
 	return errors.New("delete transaction not supported by repository")
+}
+
+func (u *financeUseCase) SuggestTags(ctx context.Context, input string) ([]string, error) {
+	// Предсказываем теги на основе текста
+	return autoPredictTags(input), nil
 }

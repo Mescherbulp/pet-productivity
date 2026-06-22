@@ -19,6 +19,11 @@ export const addTransaction = async (text: string): Promise<Transaction> => {
   });
 };
 
+export const suggestTags = async (text: string): Promise<string[]> => {
+  // Кодируем текст, чтобы корректно передать пробелы и кириллицу в URL
+  return fetchClient(`/finance/transactions/suggest?text=${encodeURIComponent(text)}`);
+};
+
 export const deleteTransaction = async (id: string): Promise<void> => {
   return fetchClient(`/finance/transactions/${id}`, {
     method: 'DELETE',
