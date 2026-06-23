@@ -2,6 +2,8 @@
 # Если у тебя есть домен, просто замени ":80" на "твой-домен.com"
 :80 {
     handle /api/* {
+        # Переписываем путь: /api/... -> /...
+        uri strip_prefix /api
         reverse_proxy backend:8080
     }
 

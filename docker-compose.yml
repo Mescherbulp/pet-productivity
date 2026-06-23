@@ -27,8 +27,6 @@ services:
     container_name: prod_migrate
     volumes:
       - ./migrations:/migrations
-    env_file:
-      - .env
     command:
       - -path=/migrations
       - -database=postgres://${DB_USER:-postgres}:${DB_PASSWORD:-secret}@db:5432/${DB_NAME:-productivity}?sslmode=disable

@@ -65,37 +65,33 @@ func main() {
 	r.Use(chi_middleware.Logger)     // Обрати внимание: встроенный мидлварь chi я тут назвал chi_middleware (или просто middleware, если импорты не конфликтуют)
 	r.Use(chi_middleware.Recoverer)
 
-	// Группируем роуты под префиксом /api
-	r.Route("/api", func(r chi.Router) {
-		// Публичные роуты (доступны всем)
-		authHandler.RegisterRoutes(r)
+	// Публичные роуты (доступны всем)
+	authHandler.RegisterRoutes(r)
 
-		// --- НОВОЕ: Защищенные роуты ---
-		r.Group(func(r chi.Router) {
-			// Навешиваем нашу проверку JWT токена
-			r.Use(middleware.AuthMiddleware(cfg.JWTSecret))
+	// --- Защищенные роуты ---
+	r.Group(func(r chi.Router) {
+		// Навешиваем нашу проверку JWT токена
+		r.Use(middleware.AuthMiddleware(cfg.JWTSecret))
 
-			r.Get("/auth/me", authHandler.Me)
+		r.Get("/auth/me", authHandler.Me)
 
-			r.Route("/analytics", func(r chi.Router) {
-				analyticsHandler.RegisterRoutes(r)
-			})
-
-			// Все роуты внутри этого блока требуют авторизации
-			r.Route("/finance", func(r chi.Router) {
-				financeHandler.RegisterRoutes(r) // Добавит POST /api/finance/transactions
-			})
-
-			r.Route("/pomodoro", func(r chi.Router) {
-				pomodoroHandler.RegisterRoutes(r)
-			})
-
-			r.Route("/habits", func(r chi.Router) {
-				habitHandler.RegisterRoutes(r)
-			})
-
+		r.Route("/analytics", func(r chi.Router) {
+			analyticsHandler.RegisterRoutes(r)
 		})
-		// -------------------------------
+
+		// Все роуты внутри этого блока требуют авторизации
+		r.Route("/finance", func(r chi.Router) {
+			financeHandler.RegisterRoutes(r)
+		})
+
+		r.Route("/pomodoro", func(r chi.Router) {
+			pomodoroHandler.RegisterRoutes(r)
+		})
+
+		r.Route("/habits", func(r chi.Router) {
+			habitHandler.RegisterRoutes(r)
+		})
+
 	})
 
 	// 5. Запускаем HTTP сервер с Graceful Shutdown
