@@ -125,6 +125,7 @@ func (h *FinanceHandler) ExportTransactionsCSV(w http.ResponseWriter, r *http.Re
 }
 
 func (h *FinanceHandler) SuggestTags(w http.ResponseWriter, r *http.Request) {
+	userID := r.Context().Value(middleware.UserIDKey).(uuid.UUID)
 	// Берем текст из query-параметра: ?text=Кофе
 	text := r.URL.Query().Get("text")
 	if text == "" {
@@ -132,7 +133,7 @@ func (h *FinanceHandler) SuggestTags(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	tags, err := h.financeUC.SuggestTags(r.Context(), text)
+	tags, err := h.financeUC.SuggestTags(r.Context(), userID, text)
 	if err != nil {
 		http.Error(w, err.Error(), http.StatusInternalServerError)
 		return

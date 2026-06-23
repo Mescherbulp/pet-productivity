@@ -367,6 +367,71 @@ func (q *Queries) GetUserByEmail(ctx context.Context, email string) (User, error
 	return i, err
 }
 
+const getUserHistoryForML = `-- name: GetUserHistoryForML :many
+SELECT description, tags
+FROM transactions
+WHERE user_id = $1 AND cardinality(tags) > 0
+`
+
+type GetUserHistoryForMLRow struct {
+	Description string   `json:"description"`
+	Tags        []string `json:"tags"`
+}
+
+func (q *Queries) GetUserHistoryForML(ctx context.Context, userID uuid.UUID) ([]GetUserHistoryForMLRow, error) {
+	rows, err := q.db.Query(ctx, getUserHistoryForML, userID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []GetUserHistoryForMLRow
+	for rows.Next() {
+		var i GetUserHistoryForMLRow
+		if err := rows.Scan(&i.Description, &i.Tags); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const listAllTransactions = `-- name: ListAllTransactions :many
+SELECT id, user_id, amount, description, tags, created_at
+FROM transactions
+WHERE user_id = $1
+ORDER BY created_at DESC
+`
+
+func (q *Queries) ListAllTransactions(ctx context.Context, userID uuid.UUID) ([]Transaction, error) {
+	rows, err := q.db.Query(ctx, listAllTransactions, userID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []Transaction
+	for rows.Next() {
+		var i Transaction
+		if err := rows.Scan(
+			&i.ID,
+			&i.UserID,
+			&i.Amount,
+			&i.Description,
+			&i.Tags,
+			&i.CreatedAt,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const listHabits = `-- name: ListHabits :many
 SELECT id, user_id, title, points, created_at
 FROM habits
@@ -416,40 +481,6 @@ type ListTransactionsParams struct {
 
 func (q *Queries) ListTransactions(ctx context.Context, arg ListTransactionsParams) ([]Transaction, error) {
 	rows, err := q.db.Query(ctx, listTransactions, arg.UserID, arg.Limit, arg.Offset)
-	if err != nil {
-		return nil, err
-	}
-	defer rows.Close()
-	var items []Transaction
-	for rows.Next() {
-		var i Transaction
-		if err := rows.Scan(
-			&i.ID,
-			&i.UserID,
-			&i.Amount,
-			&i.Description,
-			&i.Tags,
-			&i.CreatedAt,
-		); err != nil {
-			return nil, err
-		}
-		items = append(items, i)
-	}
-	if err := rows.Err(); err != nil {
-		return nil, err
-	}
-	return items, nil
-}
-
-const listAllTransactions = `-- name: ListAllTransactions :many
-SELECT id, user_id, amount, description, tags, created_at
-FROM transactions
-WHERE user_id = $1
-ORDER BY created_at DESC
-`
-
-func (q *Queries) ListAllTransactions(ctx context.Context, userID uuid.UUID) ([]Transaction, error) {
-	rows, err := q.db.Query(ctx, listAllTransactions, userID)
 	if err != nil {
 		return nil, err
 	}

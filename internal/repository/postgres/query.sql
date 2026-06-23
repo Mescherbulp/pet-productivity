@@ -131,3 +131,8 @@ WHERE
     completed_date >= date_trunc('day', NOW() - INTERVAL '1 year')
 GROUP BY completed_date
 ORDER BY completed_date;
+
+-- name: GetUserHistoryForML :many
+SELECT description, tags
+FROM transactions
+WHERE user_id = $1 AND cardinality(tags) > 0;

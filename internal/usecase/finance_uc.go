@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"regexp"
+	"sort"
 	"strconv"
 	"strings"
 
@@ -32,7 +33,7 @@ var keywordToTag = map[string]string{
 	// Авто
 	"бензин": "авто", "азс": "авто", "лукойл": "авто", "газпром": "авто", "мойка": "авто", "парковк": "авто", "штраф": "авто", "заправк": "авто",
 	// Еда
-	"продукт": "еда", "пятерочк": "еда", "магнит": "еда", "ашан": "еда", "перекрест": "еда", 
+	"продукт": "еда", "пятерочк": "еда", "магнит": "еда", "ашан": "еда", "перекрест": "еда",
 	"кофе": "еда", "кафе": "еда", "ресторан": "еда", "доставк": "еда", "вкусвилл": "еда", "шаурм": "еда",
 	// Дом
 	"комод": "дом", "мебель": "дом", "коммунал": "дом", "жкх": "дом", "интернет": "дом", "аренд": "дом", "икеа": "дом", "леруа": "дом",
@@ -44,11 +45,18 @@ var keywordToTag = map[string]string{
 	"кино": "развлечения", "театр": "развлечения", "игр": "развлечения", "подписк": "развлечения",
 }
 
+var wordRegex = regexp.MustCompile(`[a-zA-Zа-яА-ЯёЁ]{3,}`)
+
+func extractTokens(text string) []string {
+	words := wordRegex.FindAllString(strings.ToLower(text), -1)
+	return words
+}
+
 // Функция-предсказатель тегов
 func autoPredictTags(description string) []string {
 	descLower := strings.ToLower(description)
 	var suggested []string
-	
+
 	for keyword, tag := range keywordToTag {
 		if strings.Contains(descLower, keyword) {
 			if !containsTag(suggested, tag) {
@@ -190,7 +198,71 @@ func (u *financeUseCase) DeleteTransaction(ctx context.Context, userID, txID uui
 	return errors.New("delete transaction not supported by repository")
 }
 
-func (u *financeUseCase) SuggestTags(ctx context.Context, input string) ([]string, error) {
-	// Предсказываем теги на основе текста
-	return autoPredictTags(input), nil
+func (u *financeUseCase) SuggestTags(ctx context.Context, userID uuid.UUID, input string) ([]string, error) {
+	// 1. Получаем токены из текущего ввода (например "купил пиво" -> ["купил", "пиво"])
+	inputTokens := extractTokens(input)
+	if len(inputTokens) == 0 {
+		return []string{}, nil
+	}
+
+	// 2. Достаем историю юзера из базы для обучения
+	history, err := u.repo.ListAllTransactions(ctx, userID)
+	if err != nil {
+		return nil, err
+	}
+
+	// 3. Считаем очки для каждого тега
+	tagScores := make(map[string]int)
+
+	// Проходимся по историческим транзакциям
+	for _, pgTx := range history {
+		txTokens := extractTokens(pgTx.Description)
+
+		// Ищем пересечения слов
+		overlap := 0
+		for _, inWord := range inputTokens {
+			for _, txWord := range txTokens {
+				// Если слово совпадает (или является началом слова, например "продукт" и "продукты")
+				if strings.HasPrefix(txWord, inWord) || strings.HasPrefix(inWord, txWord) {
+					overlap++
+				}
+			}
+		}
+
+		// Если есть пересечение слов, начисляем очки тегам этой транзакции
+		if overlap > 0 {
+			for _, tag := range pgTx.Tags {
+				tagScores[tag] += overlap
+			}
+		}
+	}
+
+	// 4. Если наша нейросеть ничего не нашла (новая трата), обращаемся к "базовым инстинктам" (словарю из прошлого шага)
+	if len(tagScores) == 0 {
+		return autoPredictTags(input), nil
+	}
+
+	// 5. Сортируем теги по популярности (от самых вероятных к наименее)
+	type kv struct {
+		Key   string
+		Value int
+	}
+	var sorted []kv
+	for k, v := range tagScores {
+		sorted = append(sorted, kv{k, v})
+	}
+	sort.Slice(sorted, func(i, j int) bool {
+		return sorted[i].Value > sorted[j].Value
+	})
+
+	// 6. Возвращаем топ-3 самых релевантных тегов
+	var result []string
+	for i, kv := range sorted {
+		if i >= 3 {
+			break
+		}
+		result = append(result, kv.Key)
+	}
+
+	return result, nil
 }

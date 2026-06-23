@@ -31,7 +31,7 @@ type FinanceUseCase interface {
 	// Добавляем получение списка:
 	GetTransactions(ctx context.Context, userID uuid.UUID, limit, offset int32) ([]Transaction, error)
 	GetAllTransactions(ctx context.Context, userID uuid.UUID) ([]Transaction, error)
-	
+
 	DeleteTransaction(ctx context.Context, userID, txID uuid.UUID) error
-	SuggestTags(ctx context.Context, input string) ([]string, error)
+	SuggestTags(ctx context.Context, userID uuid.UUID, input string) ([]string, error)
 }
