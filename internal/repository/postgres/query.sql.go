@@ -158,9 +158,10 @@ WITH expanded AS (
                END)::text AS tag,
         ABS(amount) AS amount
     FROM transactions
-    WHERE user_id = $1 
-      AND amount < 0 
-      AND date_trunc('month', created_at) = date_trunc('month', CURRENT_DATE)
+    WHERE user_id = $1
+      AND amount < 0
+      AND created_at >= $2
+      AND created_at < $3
 )
 SELECT 
     tag,
@@ -170,13 +171,19 @@ GROUP BY tag
 ORDER BY total DESC
 `
 
+type GetExpensesByTagParams struct {
+	UserID    uuid.UUID          `json:"user_id"`
+	StartTime pgtype.Timestamptz `json:"start_time"`
+	EndTime   pgtype.Timestamptz `json:"end_time"`
+}
+
 type GetExpensesByTagRow struct {
 	Tag   string  `json:"tag"`
 	Total float64 `json:"total"`
 }
 
-func (q *Queries) GetExpensesByTag(ctx context.Context, userID uuid.UUID) ([]GetExpensesByTagRow, error) {
-	rows, err := q.db.Query(ctx, getExpensesByTag, userID)
+func (q *Queries) GetExpensesByTag(ctx context.Context, arg GetExpensesByTagParams) ([]GetExpensesByTagRow, error) {
+	rows, err := q.db.Query(ctx, getExpensesByTag, arg.UserID, arg.StartTime, arg.EndTime)
 	if err != nil {
 		return nil, err
 	}
@@ -200,16 +207,24 @@ SELECT
     COALESCE(SUM(CASE WHEN amount > 0 THEN amount ELSE 0 END), 0)::float8 AS income,
     COALESCE(SUM(CASE WHEN amount < 0 THEN amount ELSE 0 END), 0)::float8 AS expense
 FROM transactions
-WHERE user_id = $1 AND date_trunc('month', created_at) = date_trunc('month', CURRENT_DATE)
+WHERE user_id = $1
+  AND created_at >= $2
+  AND created_at < $3
 `
+
+type GetFinanceSummaryParams struct {
+	UserID    uuid.UUID          `json:"user_id"`
+	StartTime pgtype.Timestamptz `json:"start_time"`
+	EndTime   pgtype.Timestamptz `json:"end_time"`
+}
 
 type GetFinanceSummaryRow struct {
 	Income  float64 `json:"income"`
 	Expense float64 `json:"expense"`
 }
 
-func (q *Queries) GetFinanceSummary(ctx context.Context, userID uuid.UUID) (GetFinanceSummaryRow, error) {
-	row := q.db.QueryRow(ctx, getFinanceSummary, userID)
+func (q *Queries) GetFinanceSummary(ctx context.Context, arg GetFinanceSummaryParams) (GetFinanceSummaryRow, error) {
+	row := q.db.QueryRow(ctx, getFinanceSummary, arg.UserID, arg.StartTime, arg.EndTime)
 	var i GetFinanceSummaryRow
 	err := row.Scan(&i.Income, &i.Expense)
 	return i, err
@@ -458,22 +473,72 @@ func (q *Queries) ListHabits(ctx context.Context, userID uuid.UUID) ([]Habit, er
 	return items, nil
 }
 
-const listTransactions = `-- name: ListTransactions :many
-SELECT id, user_id, amount, description, tags, created_at 
+const listTags = `-- name: ListTags :many
+SELECT t.tag::text AS tag, COUNT(*)::int AS count
 FROM transactions
-WHERE user_id = $1
-ORDER BY created_at DESC
-LIMIT $2 OFFSET $3
+CROSS JOIN LATERAL unnest(transactions.tags) AS t(tag)
+WHERE transactions.user_id = $1
+GROUP BY t.tag
+ORDER BY count DESC, t.tag ASC
+LIMIT 50
 `
 
-type ListTransactionsParams struct {
-	UserID uuid.UUID `json:"user_id"`
-	Limit  int32     `json:"limit"`
-	Offset int32     `json:"offset"`
+type ListTagsRow struct {
+	Tag   string `json:"tag"`
+	Count int32  `json:"count"`
 }
 
-func (q *Queries) ListTransactions(ctx context.Context, arg ListTransactionsParams) ([]Transaction, error) {
-	rows, err := q.db.Query(ctx, listTransactions, arg.UserID, arg.Limit, arg.Offset)
+func (q *Queries) ListTags(ctx context.Context, userID uuid.UUID) ([]ListTagsRow, error) {
+	rows, err := q.db.Query(ctx, listTags, userID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []ListTagsRow
+	for rows.Next() {
+		var i ListTagsRow
+		if err := rows.Scan(&i.Tag, &i.Count); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const listTransactionsPage = `-- name: ListTransactionsPage :many
+SELECT id, user_id, amount, description, tags, created_at
+FROM transactions
+WHERE user_id = $1
+  AND ($2::text = '' OR $2::text = ANY(tags))
+  AND (
+    NOT $3::bool
+    OR (created_at, id) < ($4::timestamptz, $5::uuid)
+  )
+ORDER BY created_at DESC, id DESC
+LIMIT $6
+`
+
+type ListTransactionsPageParams struct {
+	UserID     uuid.UUID `json:"user_id"`
+	Tag        string    `json:"tag"`
+	HasCursor  bool      `json:"has_cursor"`
+	BeforeTime time.Time `json:"before_time"`
+	BeforeID   uuid.UUID `json:"before_id"`
+	PageLimit  int32     `json:"page_limit"`
+}
+
+func (q *Queries) ListTransactionsPage(ctx context.Context, arg ListTransactionsPageParams) ([]Transaction, error) {
+	rows, err := q.db.Query(ctx, listTransactionsPage,
+		arg.UserID,
+		arg.Tag,
+		arg.HasCursor,
+		arg.BeforeTime,
+		arg.BeforeID,
+		arg.PageLimit,
+	)
 	if err != nil {
 		return nil, err
 	}

@@ -98,7 +98,10 @@ func (u *financeUseCase) ParseAndAdd(ctx context.Context, userID uuid.UUID, inpu
 	words := strings.Fields(rawDesc)
 	for _, word := range words {
 		if strings.HasPrefix(word, "#") {
-			tags = append(tags, strings.TrimPrefix(word, "#"))
+			tag := strings.TrimPrefix(word, "#")
+			if tag != "" && !containsTag(tags, tag) {
+				tags = append(tags, tag)
+			}
 		} else {
 			descWords = append(descWords, word)
 		}
@@ -133,30 +136,73 @@ func (u *financeUseCase) ParseAndAdd(ctx context.Context, userID uuid.UUID, inpu
 	}, nil
 }
 
-func (u *financeUseCase) GetTransactions(ctx context.Context, userID uuid.UUID, limit, offset int32) ([]domain.Transaction, error) {
-	pgTxs, err := u.repo.ListTransactions(ctx, postgres.ListTransactionsParams{
-		UserID: userID,
-		Limit:  limit,
-		Offset: offset,
+func toDomainTransaction(tx postgres.Transaction) domain.Transaction {
+	// Конвертируем Numeric из Postgres обратно в обычный Float64
+	val, _ := tx.Amount.Float64Value()
+
+	return domain.Transaction{
+		ID:          tx.ID,
+		UserID:      tx.UserID,
+		Amount:      val.Float64,
+		Description: tx.Description,
+		Tags:        tx.Tags,
+		CreatedAt:   tx.CreatedAt.Time,
+	}
+}
+
+func (u *financeUseCase) GetTransactions(ctx context.Context, userID uuid.UUID, query domain.TransactionQuery) (*domain.TransactionPage, error) {
+	limit := query.Limit
+	if limit <= 0 {
+		limit = 50
+	}
+	if limit > 100 {
+		limit = 100
+	}
+
+	hasCursor := !query.Before.IsZero() && query.BeforeID != uuid.Nil
+
+	pgTxs, err := u.repo.ListTransactionsPage(ctx, postgres.ListTransactionsPageParams{
+		UserID:     userID,
+		Tag:        query.Tag,
+		HasCursor:  hasCursor,
+		BeforeTime: query.Before,
+		BeforeID:   query.BeforeID,
+		PageLimit:  limit + 1, // +1, чтобы понять, есть ли следующая страница
 	})
 	if err != nil {
 		return nil, err
 	}
 
+	hasMore := int32(len(pgTxs)) > limit
+	if hasMore {
+		pgTxs = pgTxs[:limit]
+	}
+
 	res := make([]domain.Transaction, len(pgTxs))
 	for i, tx := range pgTxs {
-		// Конвертируем Numeric из Postgres обратно в обычный Float64
-		val, _ := tx.Amount.Float64Value()
+		res[i] = toDomainTransaction(tx)
+	}
 
-		res[i] = domain.Transaction{
-			ID:          tx.ID,
-			UserID:      tx.UserID,
-			Amount:      val.Float64,
-			Description: tx.Description,
-			Tags:        tx.Tags,
-			CreatedAt:   tx.CreatedAt.Time,
+	return &domain.TransactionPage{
+		Transactions: res,
+		HasMore:      hasMore,
+	}, nil
+}
+
+func (u *financeUseCase) GetTags(ctx context.Context, userID uuid.UUID) ([]domain.TagCount, error) {
+	rows, err := u.repo.ListTags(ctx, userID)
+	if err != nil {
+		return nil, err
+	}
+
+	res := make([]domain.TagCount, len(rows))
+	for i, row := range rows {
+		res[i] = domain.TagCount{
+			Tag:   row.Tag,
+			Count: row.Count,
 		}
 	}
+
 	return res, nil
 }
 
@@ -168,16 +214,7 @@ func (u *financeUseCase) GetAllTransactions(ctx context.Context, userID uuid.UUI
 
 	res := make([]domain.Transaction, len(pgTxs))
 	for i, tx := range pgTxs {
-		val, _ := tx.Amount.Float64Value()
-
-		res[i] = domain.Transaction{
-			ID:          tx.ID,
-			UserID:      tx.UserID,
-			Amount:      val.Float64,
-			Description: tx.Description,
-			Tags:        tx.Tags,
-			CreatedAt:   tx.CreatedAt.Time,
-		}
+		res[i] = toDomainTransaction(tx)
 	}
 
 	return res, nil
@@ -205,8 +242,14 @@ func (u *financeUseCase) SuggestTags(ctx context.Context, userID uuid.UUID, inpu
 		return []string{}, nil
 	}
 
-	// 2. Достаем историю юзера из базы для обучения
-	history, err := u.repo.ListAllTransactions(ctx, userID)
+	// 2. Достаем историю юзера из базы для обучения.
+	// Берем только последние 500 транзакций, чтобы не тянуть всю историю на каждый ввод.
+	history, err := u.repo.ListTransactionsPage(ctx, postgres.ListTransactionsPageParams{
+		UserID:    userID,
+		Tag:       "",
+		HasCursor: false,
+		PageLimit: 500,
+	})
 	if err != nil {
 		return nil, err
 	}

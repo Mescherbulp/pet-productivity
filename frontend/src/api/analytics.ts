@@ -13,6 +13,13 @@ export interface AnalyticsSummary {
   expenses_by_tag: ExpenseByTag[];
 }
 
-export const getSummary = async (): Promise<AnalyticsSummary> => {
-  return fetchClient('/analytics/summary');
+export const getSummary = async (month?: string): Promise<AnalyticsSummary> => {
+  const search = new URLSearchParams();
+  if (month) {
+    search.set('month', month);
+  }
+  const timezone = Intl.DateTimeFormat().resolvedOptions().timeZone || 'UTC';
+  search.set('tz', timezone);
+
+  return fetchClient(`/analytics/summary?${search.toString()}`);
 };

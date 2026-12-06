@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"net/http"
+	"strconv"
 	"strings"
 	"time"
 
@@ -26,6 +27,7 @@ func NewFinanceHandler(financeUC domain.FinanceUseCase) *FinanceHandler {
 func (h *FinanceHandler) RegisterRoutes(r chi.Router) {
 	r.Post("/transactions", h.AddTransaction)
 	r.Get("/transactions", h.GetTransactions)
+	r.Get("/tags", h.GetTags)
 	r.Get("/transactions/export", h.ExportTransactionsCSV)
 	r.Get("/transactions/suggest", h.SuggestTags)
 	r.Delete("/transactions/{id}", h.DeleteTransaction)
@@ -69,15 +71,75 @@ func (h *FinanceHandler) AddTransaction(w http.ResponseWriter, r *http.Request) 
 func (h *FinanceHandler) GetTransactions(w http.ResponseWriter, r *http.Request) {
 	userID := r.Context().Value(middleware.UserIDKey).(uuid.UUID)
 
-	// Хардкодим лимит в 50 для MVP (в будущем можно брать из query параметров ?limit=50)
-	txs, err := h.financeUC.GetTransactions(r.Context(), userID, 50, 0)
+	query := r.URL.Query()
+
+	limit := int32(50)
+	if rawLimit := query.Get("limit"); rawLimit != "" {
+		parsed, err := strconv.ParseInt(rawLimit, 10, 32)
+		if err != nil || parsed <= 0 {
+			http.Error(w, "Invalid limit", http.StatusBadRequest)
+			return
+		}
+		limit = int32(parsed)
+	}
+
+	tag := strings.TrimSpace(query.Get("tag"))
+
+	var before time.Time
+	var beforeID uuid.UUID
+	beforeRaw := query.Get("before")
+	beforeIDRaw := query.Get("before_id")
+	if beforeRaw != "" || beforeIDRaw != "" {
+		if beforeRaw == "" || beforeIDRaw == "" {
+			http.Error(w, "before and before_id must be passed together", http.StatusBadRequest)
+			return
+		}
+
+		parsedTime, err := time.Parse(time.RFC3339Nano, beforeRaw)
+		if err != nil {
+			http.Error(w, "Invalid before cursor", http.StatusBadRequest)
+			return
+		}
+		parsedID, err := uuid.Parse(beforeIDRaw)
+		if err != nil {
+			http.Error(w, "Invalid before_id cursor", http.StatusBadRequest)
+			return
+		}
+
+		before = parsedTime
+		beforeID = parsedID
+	}
+
+	page, err := h.financeUC.GetTransactions(r.Context(), userID, domain.TransactionQuery{
+		Tag:      tag,
+		Before:   before,
+		BeforeID: beforeID,
+		Limit:    limit,
+	})
 	if err != nil {
 		http.Error(w, err.Error(), http.StatusInternalServerError)
 		return
 	}
 
 	w.Header().Set("Content-Type", "application/json")
-	json.NewEncoder(w).Encode(txs)
+	json.NewEncoder(w).Encode(page)
+}
+
+func (h *FinanceHandler) GetTags(w http.ResponseWriter, r *http.Request) {
+	userID := r.Context().Value(middleware.UserIDKey).(uuid.UUID)
+
+	tags, err := h.financeUC.GetTags(r.Context(), userID)
+	if err != nil {
+		http.Error(w, err.Error(), http.StatusInternalServerError)
+		return
+	}
+
+	if tags == nil {
+		tags = []domain.TagCount{}
+	}
+
+	w.Header().Set("Content-Type", "application/json")
+	json.NewEncoder(w).Encode(tags)
 }
 
 func (h *FinanceHandler) ExportTransactionsCSV(w http.ResponseWriter, r *http.Request) {

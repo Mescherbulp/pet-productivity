@@ -18,19 +18,40 @@ type Transaction struct {
 	CreatedAt   time.Time `json:"created_at"`
 }
 
+// TransactionPage — страница ленты трат с курсором для подгрузки более старых записей.
+type TransactionPage struct {
+	Transactions []Transaction `json:"transactions"`
+	HasMore      bool          `json:"has_more"`
+}
+
+// TransactionQuery — фильтры для ленты.
+type TransactionQuery struct {
+	Tag      string
+	Before   time.Time
+	BeforeID uuid.UUID
+	Limit    int32
+}
+
+// TagCount — тег и количество трат с ним (для облака тегов).
+type TagCount struct {
+	Tag   string `json:"tag"`
+	Count int32  `json:"count"`
+}
+
 // Интерфейс репозитория (БД)
 type FinanceRepository interface {
 	CreateTransaction(ctx context.Context, arg postgres.CreateTransactionParams) (postgres.Transaction, error)
-	ListTransactions(ctx context.Context, arg postgres.ListTransactionsParams) ([]postgres.Transaction, error)
+	ListTransactionsPage(ctx context.Context, arg postgres.ListTransactionsPageParams) ([]postgres.Transaction, error)
 	ListAllTransactions(ctx context.Context, userID uuid.UUID) ([]postgres.Transaction, error)
+	ListTags(ctx context.Context, userID uuid.UUID) ([]postgres.ListTagsRow, error)
 }
 
 // Интерфейс бизнес-логики
 type FinanceUseCase interface {
 	ParseAndAdd(ctx context.Context, userID uuid.UUID, input string) (*Transaction, error)
-	// Добавляем получение списка:
-	GetTransactions(ctx context.Context, userID uuid.UUID, limit, offset int32) ([]Transaction, error)
+	GetTransactions(ctx context.Context, userID uuid.UUID, query TransactionQuery) (*TransactionPage, error)
 	GetAllTransactions(ctx context.Context, userID uuid.UUID) ([]Transaction, error)
+	GetTags(ctx context.Context, userID uuid.UUID) ([]TagCount, error)
 
 	DeleteTransaction(ctx context.Context, userID, txID uuid.UUID) error
 	SuggestTags(ctx context.Context, userID uuid.UUID, input string) ([]string, error)

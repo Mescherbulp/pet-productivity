@@ -13,12 +13,26 @@ INSERT INTO transactions (user_id, amount, description, tags)
 VALUES ($1, $2, $3, $4)
 RETURNING id, user_id, amount, description, tags, created_at;
 
--- name: ListTransactions :many
-SELECT id, user_id, amount, description, tags, created_at 
+-- name: ListTransactionsPage :many
+SELECT id, user_id, amount, description, tags, created_at
 FROM transactions
-WHERE user_id = $1
-ORDER BY created_at DESC
-LIMIT $2 OFFSET $3;
+WHERE user_id = sqlc.arg(user_id)
+  AND (sqlc.arg(tag)::text = '' OR sqlc.arg(tag)::text = ANY(tags))
+  AND (
+    NOT sqlc.arg(has_cursor)::bool
+    OR (created_at, id) < (sqlc.arg(before_time)::timestamptz, sqlc.arg(before_id)::uuid)
+  )
+ORDER BY created_at DESC, id DESC
+LIMIT sqlc.arg(page_limit);
+
+-- name: ListTags :many
+SELECT t.tag::text AS tag, COUNT(*)::int AS count
+FROM transactions
+CROSS JOIN LATERAL unnest(transactions.tags) AS t(tag)
+WHERE transactions.user_id = sqlc.arg(user_id)
+GROUP BY t.tag
+ORDER BY count DESC, t.tag ASC
+LIMIT 50;
 
 -- name: ListAllTransactions :many
 SELECT id, user_id, amount, description, tags, created_at
@@ -70,7 +84,9 @@ SELECT
     COALESCE(SUM(CASE WHEN amount > 0 THEN amount ELSE 0 END), 0)::float8 AS income,
     COALESCE(SUM(CASE WHEN amount < 0 THEN amount ELSE 0 END), 0)::float8 AS expense
 FROM transactions
-WHERE user_id = $1 AND date_trunc('month', created_at) = date_trunc('month', CURRENT_DATE);
+WHERE user_id = sqlc.arg(user_id)
+  AND created_at >= sqlc.arg(start_time)
+  AND created_at < sqlc.arg(end_time);
 
 -- name: GetPomodoroTotalTime :one
 SELECT COALESCE(SUM(duration_minutes), 0)::int
@@ -106,9 +122,10 @@ WITH expanded AS (
                END)::text AS tag,
         ABS(amount) AS amount
     FROM transactions
-    WHERE user_id = $1 
-      AND amount < 0 
-      AND date_trunc('month', created_at) = date_trunc('month', CURRENT_DATE)
+    WHERE user_id = sqlc.arg(user_id)
+      AND amount < 0
+      AND created_at >= sqlc.arg(start_time)
+      AND created_at < sqlc.arg(end_time)
 )
 SELECT 
     tag,

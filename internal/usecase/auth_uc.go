@@ -3,9 +3,13 @@ package usecase
 import (
 	"context"
 	"errors"
+	"net/mail"
+	"strings"
 	"time"
+	"unicode/utf8"
 
 	"github.com/golang-jwt/jwt/v5"
+	"github.com/jackc/pgx/v5/pgconn"
 	"golang.org/x/crypto/bcrypt"
 
 	"github.com/mescherbulp/pet-productivity/internal/domain"
@@ -25,7 +29,28 @@ func NewAuthUseCase(repo domain.UserRepository, secret string) domain.AuthUseCas
 	}
 }
 
+func normalizeEmail(email string) string {
+	return strings.ToLower(strings.TrimSpace(email))
+}
+
+func isValidEmail(email string) bool {
+	addr, err := mail.ParseAddress(email)
+	return err == nil && addr.Address == email
+}
+
 func (u *authUseCase) Register(ctx context.Context, email, password string) (*domain.User, error) {
+	email = normalizeEmail(email)
+	if !isValidEmail(email) {
+		return nil, domain.ErrInvalidEmail
+	}
+	if utf8.RuneCountInString(password) < 8 {
+		return nil, domain.ErrPasswordTooShort
+	}
+	if len(password) > 72 {
+		// bcrypt не принимает пароли длиннее 72 байт
+		return nil, domain.ErrPasswordTooLong
+	}
+
 	// 1. Хешируем пароль
 	hashedBytes, err := bcrypt.GenerateFromPassword([]byte(password), bcrypt.DefaultCost)
 	if err != nil {
@@ -38,7 +63,10 @@ func (u *authUseCase) Register(ctx context.Context, email, password string) (*do
 		PasswordHash: string(hashedBytes),
 	})
 	if err != nil {
-		// Здесь можно обработать ошибку дубликата email (unique constraint)
+		var pgErr *pgconn.PgError
+		if errors.As(err, &pgErr) && pgErr.Code == "23505" {
+			return nil, domain.ErrEmailTaken
+		}
 		return nil, err
 	}
 
@@ -52,15 +80,15 @@ func (u *authUseCase) Register(ctx context.Context, email, password string) (*do
 
 func (u *authUseCase) Login(ctx context.Context, email, password string) (string, error) {
 	// 1. Ищем пользователя по email
-	pgUser, err := u.userRepo.GetUserByEmail(ctx, email)
+	pgUser, err := u.userRepo.GetUserByEmail(ctx, normalizeEmail(email))
 	if err != nil {
-		return "", errors.New("invalid email or password") // Не говорим, что именно не так (в целях безопасности)
+		return "", domain.ErrInvalidCredentials
 	}
 
 	// 2. Сравниваем пароль с хешем
 	err = bcrypt.CompareHashAndPassword([]byte(pgUser.PasswordHash), []byte(password))
 	if err != nil {
-		return "", errors.New("invalid email or password")
+		return "", domain.ErrInvalidCredentials
 	}
 
 	// 3. Генерируем JWT токен

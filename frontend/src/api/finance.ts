@@ -8,8 +8,40 @@ export interface Transaction {
   created_at: string;
 }
 
-export const getTransactions = async (): Promise<Transaction[]> => {
-  return fetchClient('/finance/transactions');
+export interface TransactionPage {
+  transactions: Transaction[];
+  has_more: boolean;
+}
+
+export interface TagCount {
+  tag: string;
+  count: number;
+}
+
+export interface GetTransactionsParams {
+  limit?: number;
+  tag?: string | null;
+  before?: string;
+  beforeId?: string;
+}
+
+export const getTransactions = async (params: GetTransactionsParams = {}): Promise<TransactionPage> => {
+  const search = new URLSearchParams();
+  search.set('limit', String(params.limit ?? 50));
+
+  if (params.tag) {
+    search.set('tag', params.tag);
+  }
+  if (params.before && params.beforeId) {
+    search.set('before', params.before);
+    search.set('before_id', params.beforeId);
+  }
+
+  return fetchClient(`/finance/transactions?${search.toString()}`);
+};
+
+export const getTags = async (): Promise<TagCount[]> => {
+  return fetchClient('/finance/tags');
 };
 
 export const addTransaction = async (text: string): Promise<Transaction> => {

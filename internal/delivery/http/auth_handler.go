@@ -2,6 +2,8 @@ package http
 
 import (
 	"encoding/json"
+	"errors"
+	"log"
 	"net/http"
 	"time"
 
@@ -42,7 +44,17 @@ func (h *AuthHandler) Register(w http.ResponseWriter, r *http.Request) {
 
 	user, err := h.authUC.Register(r.Context(), req.Email, req.Password)
 	if err != nil {
-		http.Error(w, err.Error(), http.StatusInternalServerError)
+		switch {
+		case errors.Is(err, domain.ErrInvalidEmail),
+			errors.Is(err, domain.ErrPasswordTooShort),
+			errors.Is(err, domain.ErrPasswordTooLong):
+			http.Error(w, err.Error(), http.StatusBadRequest)
+		case errors.Is(err, domain.ErrEmailTaken):
+			http.Error(w, err.Error(), http.StatusConflict)
+		default:
+			log.Printf("register error: %v", err)
+			http.Error(w, "Internal server error", http.StatusInternalServerError)
+		}
 		return
 	}
 
@@ -60,7 +72,10 @@ func (h *AuthHandler) Login(w http.ResponseWriter, r *http.Request) {
 
 	token, err := h.authUC.Login(r.Context(), req.Email, req.Password)
 	if err != nil {
-		http.Error(w, "Invalid credentials", http.StatusUnauthorized)
+		if !errors.Is(err, domain.ErrInvalidCredentials) {
+			log.Printf("login error: %v", err)
+		}
+		http.Error(w, domain.ErrInvalidCredentials.Error(), http.StatusUnauthorized)
 		return
 	}
 
