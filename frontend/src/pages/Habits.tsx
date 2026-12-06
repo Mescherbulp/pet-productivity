@@ -1,4 +1,4 @@
-import { useState, useEffect } from 'react';
+import { useState, useEffect, useCallback } from 'react';
 import { Target, Plus, Check, Edit2, Trash2, X } from 'lucide-react';
 import toast from 'react-hot-toast';
 import { getHabits, createHabit, toggleHabit, updateHabit, deleteHabit, type Habit } from '../api/habit';
@@ -33,11 +33,7 @@ export default function Habits() {
   const [editingId, setEditingId] = useState<string | null>(null);
   const [editTitle, setEditTitle] = useState('');
 
-  useEffect(() => {
-    fetchHabits();
-  }, []);
-
-  const fetchHabits = async () => {
+  const fetchHabits = useCallback(async () => {
     try {
       const data = await getHabits();
       setHabits(data || []);
@@ -46,7 +42,12 @@ export default function Habits() {
     } finally {
       setIsLoading(false);
     }
-  };
+  }, []);
+
+  useEffect(() => {
+    // eslint-disable-next-line react-hooks/set-state-in-effect
+    void fetchHabits();
+  }, [fetchHabits]);
 
   const handleAddHabit = async (e: React.SubmitEvent) => {
     e.preventDefault();
@@ -71,7 +72,7 @@ export default function Habits() {
     try {
       await deleteHabit(id);
       toast.success('Привычка удалена');
-    } catch (error) {
+    } catch {
       setHabits(previous);
       toast.error('Не удалось удалить');
     }
@@ -88,7 +89,7 @@ export default function Habits() {
     try {
       await updateHabit(id, editTitle);
       toast.success('Сохранено');
-    } catch (error) {
+    } catch {
       setHabits(previous);
       toast.error('Ошибка сохранения');
     }

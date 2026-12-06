@@ -11,5 +11,7 @@ export const finishSession = async (taskDescription: string, durationMinutes: nu
 };
 
 export const getTodayStats = async (): Promise<{ total_minutes_today: number, total_sessions_today: number }> => {
-  return fetchClient('/pomodoro/today');
+  // Передаём IANA-зону пользователя, чтобы "сегодня" считалось по его локальному времени
+  const timezone = Intl.DateTimeFormat().resolvedOptions().timeZone || 'UTC';
+  return fetchClient(`/pomodoro/today?tz=${encodeURIComponent(timezone)}`);
 };

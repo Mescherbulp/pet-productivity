@@ -11,12 +11,13 @@ import (
 )
 
 type AuthHandler struct {
-	authUC domain.AuthUseCase
+	authUC       domain.AuthUseCase
+	cookieSecure bool
 }
 
 // Конструктор хендлера
-func NewAuthHandler(authUC domain.AuthUseCase) *AuthHandler {
-	return &AuthHandler{authUC: authUC}
+func NewAuthHandler(authUC domain.AuthUseCase, cookieSecure bool) *AuthHandler {
+	return &AuthHandler{authUC: authUC, cookieSecure: cookieSecure}
 }
 
 // RegisterRoutes привязывает пути к функциям
@@ -68,8 +69,8 @@ func (h *AuthHandler) Login(w http.ResponseWriter, r *http.Request) {
 		Name:     "jwt",
 		Value:    token,
 		Expires:  time.Now().Add(30 * 24 * time.Hour),
-		HttpOnly: true,                  // JS на фронтенде не сможет прочитать эту куку
-		Secure:   false,                 // В MVP на локалхосте false, на проде будет true (HTTPS)
+		HttpOnly: true,           // JS на фронтенде не сможет прочитать эту куку
+		Secure:   h.cookieSecure, // В проде включается через COOKIE_SECURE=true (HTTPS)
 		SameSite: http.SameSiteLaxMode,
 		Path:     "/",
 	})
@@ -84,13 +85,12 @@ func (h *AuthHandler) Logout(w http.ResponseWriter, r *http.Request) {
 		Value:    "",
 		Expires:  time.Unix(0, 0),
 		HttpOnly: true,
-		Secure:   false,
+		Secure:   h.cookieSecure,
 		SameSite: http.SameSiteLaxMode,
 		Path:     "/",
 	})
 	w.WriteHeader(http.StatusOK)
 }
-
 
 func (h *AuthHandler) Me(w http.ResponseWriter, r *http.Request) {
 	// Достаем user_id из контекста (он там благодаря AuthMiddleware)
@@ -103,7 +103,7 @@ func (h *AuthHandler) Me(w http.ResponseWriter, r *http.Request) {
 	w.Header().Set("Content-Type", "application/json")
 	// Просто возвращаем статус OK и ID пользователя
 	json.NewEncoder(w).Encode(map[string]interface{}{
-		"status": "authenticated",
+		"status":  "authenticated",
 		"user_id": userID,
 	})
 }

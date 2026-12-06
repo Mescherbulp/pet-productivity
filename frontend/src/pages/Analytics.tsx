@@ -26,13 +26,12 @@ export default function Analytics() {
     try {
       await exportTransactionsCsv();
       toast.success('CSV-файл скачивается');
-    } catch (error) {
+    } catch {
       toast.error('Не удалось выгрузить CSV');
     }
   };
 
   if (isLoading || !summary) return <div className="text-center mt-10">Сбор данных...</div>;
-  console.log('Данные для графика:', summary.expenses_by_tag);
   return (
     <div className="flex flex-col h-full overflow-y-auto pb-20 p-4 space-y-6 scrollbar-hide">
       

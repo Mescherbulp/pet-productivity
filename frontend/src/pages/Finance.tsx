@@ -1,8 +1,9 @@
-import { useState, useEffect, useRef } from 'react';
+import { useState, useEffect, useRef, useCallback } from 'react';
 import { Send, TrendingDown, TrendingUp, Trash2, WifiOff, Cloud } from 'lucide-react';
 import toast from 'react-hot-toast';
 import { getTransactions, addTransaction, suggestTags, deleteTransaction, type Transaction } from '../api/finance';
 import { getOfflineQueue, addToOfflineQueue, removeFromOfflineQueue } from '../api/offlineQueue';
+import { ApiError } from '../api/client';
 
 type FinanceTransaction = Transaction & { isOffline?: boolean };
 
@@ -15,63 +16,36 @@ export default function Finance() {
   const [isOnline, setIsOnline] = useState(navigator.onLine);
 
   const messagesEndRef = useRef<HTMLDivElement>(null);
-  const scrollToBottom = () => messagesEndRef.current?.scrollIntoView({ behavior: 'smooth' });
+  const scrollToBottom = useCallback(() => messagesEndRef.current?.scrollIntoView({ behavior: 'smooth' }), []);
 
   // Эффект автодополнения (Debounce)
-    useEffect(() => {
-      if (!isOnline || inputText.trim().length < 3) {
-        setSuggestions([]);
-        return;
+  useEffect(() => {
+    if (!isOnline || inputText.trim().length < 3) {
+      return;
+    }
+
+    // Ищем описание (отрезаем сумму спереди, если она есть)
+    const match = inputText.match(/^([+-]?\d+(?:\.\d+)?)\s+(.+)$/);
+    const textToAnalyze = match ? match[2] : inputText;
+
+    const timer = setTimeout(async () => {
+      try {
+        const tags = await suggestTags(textToAnalyze);
+
+        // Отфильтровываем теги, которые пользователь УЖЕ написал сам
+        const explicitTags = textToAnalyze.match(/#\w+/g)?.map(t => t.slice(1)) || [];
+        const newSuggestions = tags.filter(t => !explicitTags.includes(t));
+
+        setSuggestions(newSuggestions);
+      } catch {
+        console.error('Ошибка получения подсказок');
       }
-
-      // Ищем описание (отрезаем сумму спереди, если она есть)
-      const match = inputText.match(/^([+-]?\d+(?:\.\d+)?)\s+(.+)$/);
-      const textToAnalyze = match ? match[2] : inputText;
-
-      const timer = setTimeout(async () => {
-        try {
-          const tags = await suggestTags(textToAnalyze);
-          
-          // Отфильтровываем теги, которые пользователь УЖЕ написал сам
-          const explicitTags = textToAnalyze.match(/#\w+/g)?.map(t => t.slice(1)) || [];
-          const newSuggestions = tags.filter(t => !explicitTags.includes(t));
-          
-          setSuggestions(newSuggestions);
-        } catch (e) {
-          console.error('Ошибка получения подсказок', e);
-        }
-      }, 300); // Ждем 300мс после того как юзер перестал печатать
+    }, 300); // Ждем 300мс после того как юзер перестал печатать
 
     return () => clearTimeout(timer);
   }, [inputText, isOnline]);
 
-  // 1. Слушаем статус сети
-  useEffect(() => {
-    const handleOnline = () => {
-      setIsOnline(true);
-      syncOfflineData(); // Как только сеть появилась - синхронизируем!
-    };
-    const handleOffline = () => setIsOnline(false);
-
-    window.addEventListener('online', handleOnline);
-    window.addEventListener('offline', handleOffline);
-
-    return () => {
-      window.removeEventListener('online', handleOnline);
-      window.removeEventListener('offline', handleOffline);
-    };
-  }, []);
-
-  // 2. Загрузка данных и локальной очереди
-  useEffect(() => {
-    fetchHistory();
-  }, []);
-
-  useEffect(() => {
-    scrollToBottom();
-  }, [transactions]);
-
-  const getParsedOfflineTxs = (): FinanceTransaction[] => {
+  const getParsedOfflineTxs = useCallback((): FinanceTransaction[] => {
     const offlineQ = getOfflineQueue();
     return offlineQ.map(q => {
       const match = q.text.match(/^([+-]?\d+(?:\.\d+)?)\s+(.+)$/);
@@ -84,9 +58,9 @@ export default function Finance() {
         isOffline: true
       };
     });
-  }
+  }, []);
 
-  const fetchHistory = async () => {
+  const fetchHistory = useCallback(async () => {
     try {
       const data = await getTransactions();
       const serverTxs = data ? data.reverse() : [];
@@ -99,10 +73,10 @@ export default function Finance() {
     } finally {
       setIsLoading(false);
     }
-  };
+  }, [getParsedOfflineTxs]);
 
   // 3. Функция фоновой синхронизации
-  const syncOfflineData = async () => {
+  const syncOfflineData = useCallback(async () => {
     const queue = getOfflineQueue();
     if (queue.length === 0) return;
 
@@ -114,18 +88,48 @@ export default function Finance() {
         await addTransaction(item.text);
         removeFromOfflineQueue(item.id);
         successCount++;
-      } catch (e) {
-        console.error('Failed to sync item', item);
-        // Если ошибка в формате - лучше удалить из очереди, чтобы не застряло навсегда
-        removeFromOfflineQueue(item.id); 
+      } catch (error) {
+        console.error('Failed to sync item', item, error);
+        // 4xx — запись точно невалидна, держать её в очереди бессмысленно.
+        // Сетевые ошибки и 5xx оставляем до следующей попытки, чтобы не терять данные.
+        if (error instanceof ApiError && error.status >= 400 && error.status < 500) {
+          removeFromOfflineQueue(item.id);
+        }
       }
     }
 
     if (successCount > 0) {
       toast.success(`Синхронизировано транзакций: ${successCount}`);
-      fetchHistory(); // Перезапрашиваем историю, чтобы получить настоящие ID от базы
+      void fetchHistory(); // Перезапрашиваем историю, чтобы получить настоящие ID от базы
     }
-  };
+  }, [fetchHistory]);
+
+  // 1. Слушаем статус сети
+  useEffect(() => {
+    const handleOnline = () => {
+      setIsOnline(true);
+      void syncOfflineData(); // Как только сеть появилась - синхронизируем!
+    };
+    const handleOffline = () => setIsOnline(false);
+
+    window.addEventListener('online', handleOnline);
+    window.addEventListener('offline', handleOffline);
+
+    return () => {
+      window.removeEventListener('online', handleOnline);
+      window.removeEventListener('offline', handleOffline);
+    };
+  }, [syncOfflineData]);
+
+  // 2. Загрузка данных и локальной очереди
+  useEffect(() => {
+    // eslint-disable-next-line react-hooks/set-state-in-effect
+    void fetchHistory();
+  }, [fetchHistory]);
+
+  useEffect(() => {
+    scrollToBottom();
+  }, [transactions, scrollToBottom]);
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -182,7 +186,7 @@ export default function Finance() {
     try {
       await deleteTransaction(id);
       toast.success('Транзакция удалена');
-    } catch (error) {
+    } catch {
       setTransactions(previous);
       toast.error('Не удалось удалить');
     }
@@ -279,7 +283,13 @@ export default function Finance() {
               <input
                 type="text"
                 value={inputText}
-                onChange={(e) => setInputText(e.target.value)}
+                onChange={(e) => {
+                  const value = e.target.value;
+                  setInputText(value);
+                  if (!isOnline || value.trim().length < 3) {
+                    setSuggestions([]);
+                  }
+                }}
                 placeholder={isOnline ? "-150 Кофе #еда" : "Записать офлайн..."}
                 className="flex-1 bg-gray-800 text-white rounded-full py-3 px-4 focus:outline-none focus:ring-1 focus:ring-blue-500 border border-gray-700 shadow-inner"
                 autoComplete="off"

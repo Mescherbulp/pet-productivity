@@ -74,10 +74,11 @@ func (h *HabitHandler) CreateHabit(w http.ResponseWriter, r *http.Request) {
 func (h *HabitHandler) GetHabits(w http.ResponseWriter, r *http.Request) {
 	userID := r.Context().Value(middleware.UserIDKey).(uuid.UUID)
 
-	// Для MVP захардкодим выборку за последние 14 дней (этого хватит для красивой сетки)
-	// В будущем можно брать даты из query параметров запроса (r.URL.Query().Get("start"))
-	endDate := time.Now()
-	startDate := endDate.AddDate(0, 0, -14)
+	// Для MVP захардкодим выборку за последние 14 дней (этого хватит для красивой сетки).
+	// Важно брать границы по датам (00:00 UTC), иначе отметка ровно 14 дней назад отсекается временем суток.
+	now := time.Now().UTC()
+	endDate := time.Date(now.Year(), now.Month(), now.Day(), 0, 0, 0, 0, time.UTC)
+	startDate := endDate.AddDate(0, 0, -13)
 
 	habits, err := h.uc.GetHabitsWithLogs(r.Context(), userID, startDate, endDate)
 	if err != nil {
@@ -132,13 +133,14 @@ func (h *HabitHandler) ToggleHabit(w http.ResponseWriter, r *http.Request) {
 	w.WriteHeader(http.StatusOK)
 	json.NewEncoder(w).Encode(map[string]string{"status": "success"})
 }
+
 type updateHabitReq struct {
 	Title string `json:"title"`
 }
 
 func (h *HabitHandler) UpdateHabit(w http.ResponseWriter, r *http.Request) {
 	userID := r.Context().Value(middleware.UserIDKey).(uuid.UUID)
-	
+
 	habitIDStr := chi.URLParam(r, "id")
 	habitID, err := uuid.Parse(habitIDStr)
 	if err != nil {
@@ -163,7 +165,7 @@ func (h *HabitHandler) UpdateHabit(w http.ResponseWriter, r *http.Request) {
 
 func (h *HabitHandler) DeleteHabit(w http.ResponseWriter, r *http.Request) {
 	userID := r.Context().Value(middleware.UserIDKey).(uuid.UUID)
-	
+
 	habitIDStr := chi.URLParam(r, "id")
 	habitID, err := uuid.Parse(habitIDStr)
 	if err != nil {

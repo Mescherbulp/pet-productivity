@@ -31,17 +31,13 @@ INSERT INTO pomodoro_sessions (user_id, task_description, duration_minutes)
 VALUES ($1, $2, $3)
 RETURNING id, user_id, task_description, duration_minutes, completed_at;
 
--- name: GetTodayPomodoroMinutes :one
-SELECT COALESCE(SUM(duration_minutes), 0)::INT AS total_minutes
-FROM pomodoro_sessions
-WHERE user_id = $1 AND completed_at >= CURRENT_DATE;
-
 -- name: GetTodayPomodoroStats :one
 SELECT 
     COALESCE(SUM(duration_minutes), 0)::int AS total_minutes,
     COUNT(id)::int AS total_sessions
 FROM pomodoro_sessions
-WHERE user_id = $1 AND completed_at::date = CURRENT_DATE;
+WHERE user_id = sqlc.arg(user_id)
+  AND (completed_at AT TIME ZONE sqlc.arg(timezone)::text)::date = (NOW() AT TIME ZONE sqlc.arg(timezone)::text)::date;
 
 
 -- name: CreateHabit :one

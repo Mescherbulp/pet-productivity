@@ -2,6 +2,7 @@ package usecase
 
 import (
 	"context"
+	"math"
 
 	"github.com/google/uuid"
 	"github.com/mescherbulp/pet-productivity/internal/domain"
@@ -50,7 +51,7 @@ func (u *analyticsUseCase) GetSummary(ctx context.Context, userID uuid.UUID) (*d
 
 	return &domain.AnalyticsSummary{
 		IncomeThisMonth:     financeStats.Income,
-		ExpenseThisMonth:    financeStats.Expense, // Расходы у нас с минусом, так что оставим как есть
+		ExpenseThisMonth:    math.Abs(financeStats.Expense),
 		TotalFocusedMinutes: focusedMinutes,
 		TotalHabitPoints:    habitPoints,
 		ExpensesByTag:       tagsResult,

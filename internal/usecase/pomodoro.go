@@ -2,6 +2,8 @@ package usecase
 
 import (
 	"context"
+	"errors"
+	"time"
 
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5/pgtype"
@@ -38,8 +40,18 @@ func (u *pomodoroUseCase) SaveSession(ctx context.Context, userID uuid.UUID, des
 	}, nil
 }
 
-func (u *pomodoroUseCase) GetTodayStats(ctx context.Context, userID uuid.UUID) (*domain.PomodoroTodayStats, error) {
-	stats, err := u.repo.GetTodayPomodoroStats(ctx, userID)
+func (u *pomodoroUseCase) GetTodayStats(ctx context.Context, userID uuid.UUID, timezone string) (*domain.PomodoroTodayStats, error) {
+	if timezone == "" {
+		timezone = "UTC"
+	}
+	if _, err := time.LoadLocation(timezone); err != nil {
+		return nil, errors.New("invalid timezone")
+	}
+
+	stats, err := u.repo.GetTodayPomodoroStats(ctx, postgres.GetTodayPomodoroStatsParams{
+		UserID:   userID,
+		Timezone: timezone,
+	})
 	if err != nil {
 		return nil, err
 	}

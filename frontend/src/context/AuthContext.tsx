@@ -20,7 +20,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       try {
         await checkAuth();
         setIsAuthenticated(true);
-      } catch (error) {
+      } catch {
         setIsAuthenticated(false);
       } finally {
         setIsLoading(false); // Заканчиваем загрузку в любом случае
@@ -49,6 +49,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
 }
 
 // Удобный хук для использования контекста в любом компоненте
+// eslint-disable-next-line react-refresh/only-export-components
 export const useAuth = () => {
   const context = useContext(AuthContext);
   if (context === undefined) {

@@ -23,10 +23,10 @@ type PomodoroTodayStats struct {
 
 type PomodoroRepository interface {
 	CreatePomodoroSession(ctx context.Context, arg postgres.CreatePomodoroSessionParams) (postgres.PomodoroSession, error)
-	GetTodayPomodoroStats(ctx context.Context, userID uuid.UUID) (postgres.GetTodayPomodoroStatsRow, error)
+	GetTodayPomodoroStats(ctx context.Context, arg postgres.GetTodayPomodoroStatsParams) (postgres.GetTodayPomodoroStatsRow, error)
 }
 
 type PomodoroUseCase interface {
 	SaveSession(ctx context.Context, userID uuid.UUID, desc string, duration int32) (*PomodoroSession, error)
-	GetTodayStats(ctx context.Context, userID uuid.UUID) (*PomodoroTodayStats, error)
+	GetTodayStats(ctx context.Context, userID uuid.UUID, timezone string) (*PomodoroTodayStats, error)
 }

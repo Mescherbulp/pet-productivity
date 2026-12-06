@@ -3,6 +3,7 @@ package http
 import (
 	"encoding/json"
 	"net/http"
+	"time"
 
 	"github.com/go-chi/chi/v5"
 	"github.com/google/uuid"
@@ -51,7 +52,18 @@ func (h *PomodoroHandler) FinishSession(w http.ResponseWriter, r *http.Request) 
 func (h *PomodoroHandler) GetTodayStats(w http.ResponseWriter, r *http.Request) {
 	userID := r.Context().Value(middleware.UserIDKey).(uuid.UUID)
 
-	stats, err := h.uc.GetTodayStats(r.Context(), userID)
+	// Фронтенд присылает свою IANA-зону (например Europe/Moscow), чтобы "сегодня"
+	// считалось по локальному времени пользователя, а не по времени сервера.
+	timezone := r.URL.Query().Get("tz")
+	if timezone == "" {
+		timezone = "UTC"
+	}
+	if _, err := time.LoadLocation(timezone); err != nil {
+		http.Error(w, "Invalid timezone", http.StatusBadRequest)
+		return
+	}
+
+	stats, err := h.uc.GetTodayStats(r.Context(), userID, timezone)
 	if err != nil {
 		http.Error(w, err.Error(), http.StatusInternalServerError)
 		return

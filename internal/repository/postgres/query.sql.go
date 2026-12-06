@@ -316,34 +316,27 @@ func (q *Queries) GetPomodoroTotalTime(ctx context.Context, userID uuid.UUID) (i
 	return column_1, err
 }
 
-const getTodayPomodoroMinutes = `-- name: GetTodayPomodoroMinutes :one
-SELECT COALESCE(SUM(duration_minutes), 0)::INT AS total_minutes
-FROM pomodoro_sessions
-WHERE user_id = $1 AND completed_at >= CURRENT_DATE
-`
-
-func (q *Queries) GetTodayPomodoroMinutes(ctx context.Context, userID uuid.UUID) (int32, error) {
-	row := q.db.QueryRow(ctx, getTodayPomodoroMinutes, userID)
-	var total_minutes int32
-	err := row.Scan(&total_minutes)
-	return total_minutes, err
-}
-
 const getTodayPomodoroStats = `-- name: GetTodayPomodoroStats :one
 SELECT 
     COALESCE(SUM(duration_minutes), 0)::int AS total_minutes,
     COUNT(id)::int AS total_sessions
 FROM pomodoro_sessions
-WHERE user_id = $1 AND completed_at::date = CURRENT_DATE
+WHERE user_id = $1
+  AND (completed_at AT TIME ZONE $2::text)::date = (NOW() AT TIME ZONE $2::text)::date
 `
+
+type GetTodayPomodoroStatsParams struct {
+	UserID   uuid.UUID `json:"user_id"`
+	Timezone string    `json:"timezone"`
+}
 
 type GetTodayPomodoroStatsRow struct {
 	TotalMinutes  int32 `json:"total_minutes"`
 	TotalSessions int32 `json:"total_sessions"`
 }
 
-func (q *Queries) GetTodayPomodoroStats(ctx context.Context, userID uuid.UUID) (GetTodayPomodoroStatsRow, error) {
-	row := q.db.QueryRow(ctx, getTodayPomodoroStats, userID)
+func (q *Queries) GetTodayPomodoroStats(ctx context.Context, arg GetTodayPomodoroStatsParams) (GetTodayPomodoroStatsRow, error) {
+	row := q.db.QueryRow(ctx, getTodayPomodoroStats, arg.UserID, arg.Timezone)
 	var i GetTodayPomodoroStatsRow
 	err := row.Scan(&i.TotalMinutes, &i.TotalSessions)
 	return i, err

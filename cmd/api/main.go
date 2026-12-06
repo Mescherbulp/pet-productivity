@@ -18,6 +18,9 @@ import (
 	"github.com/mescherbulp/pet-productivity/internal/delivery/http/middleware"
 	"github.com/mescherbulp/pet-productivity/internal/repository/postgres"
 	"github.com/mescherbulp/pet-productivity/internal/usecase"
+
+	// Встраиваем базу часовых поясов, чтобы time.LoadLocation работал в Alpine-образе
+	_ "time/tzdata"
 )
 
 func main() {
@@ -40,29 +43,29 @@ func main() {
 
 	// 3. Инициализируем слои (Dependency Injection)
 	// postgres.New() сгенерирован sqlc
-	repo := postgres.New(dbPool) 
+	repo := postgres.New(dbPool)
 	authUC := usecase.NewAuthUseCase(repo, cfg.JWTSecret)
-	authHandler := delivery.NewAuthHandler(authUC)
+	authHandler := delivery.NewAuthHandler(authUC, cfg.CookieSecure)
 
-		// Инициализируем аналитику ---
+	// Инициализируем аналитику
 	analyticsUC := usecase.NewAnalyticsUseCase(repo)
 	analyticsHandler := delivery.NewAnalyticsHandler(analyticsUC)
 
-		//  Инициализируем финансы ---
+	// Инициализируем финансы
 	financeUC := usecase.NewFinanceUseCase(repo)
 	financeHandler := delivery.NewFinanceHandler(financeUC)
 
-		// Инициализируем помидоры ---
+	// Инициализируем помидоры
 	pomodoroUC := usecase.NewPomodoroUseCase(repo)
 	pomodoroHandler := delivery.NewPomodoroHandler(pomodoroUC)
 
-		// Инициализируем привычки
+	// Инициализируем привычки
 	habitUC := usecase.NewHabitUseCase(repo)
 	habitHandler := delivery.NewHabitHandler(habitUC)
 
 	// 4. Настраиваем роутер (chi)
 	r := chi.NewRouter()
-	r.Use(chi_middleware.Logger)     // Обрати внимание: встроенный мидлварь chi я тут назвал chi_middleware (или просто middleware, если импорты не конфликтуют)
+	r.Use(chi_middleware.Logger) // Обрати внимание: встроенный мидлварь chi я тут назвал chi_middleware (или просто middleware, если импорты не конфликтуют)
 	r.Use(chi_middleware.Recoverer)
 
 	// Публичные роуты (доступны всем)
@@ -96,8 +99,12 @@ func main() {
 
 	// 5. Запускаем HTTP сервер с Graceful Shutdown
 	srv := &http.Server{
-		Addr:    ":" + cfg.HTTPPort,
-		Handler: r,
+		Addr:              ":" + cfg.HTTPPort,
+		Handler:           r,
+		ReadHeaderTimeout: 10 * time.Second,
+		ReadTimeout:       30 * time.Second,
+		WriteTimeout:      60 * time.Second,
+		IdleTimeout:       60 * time.Second,
 	}
 
 	// Запускаем сервер в отдельной горутине

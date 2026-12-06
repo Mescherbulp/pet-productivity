@@ -10,6 +10,7 @@ import (
 
 // Ключ для контекста (чтобы избежать коллизий типов)
 type contextKey string
+
 const UserIDKey contextKey = "user_id"
 
 // AuthMiddleware проверяет JWT из HttpOnly cookie
@@ -26,7 +27,7 @@ func AuthMiddleware(jwtSecret string) func(http.Handler) http.Handler {
 			// 2. Парсим и валидируем токен
 			token, err := jwt.Parse(cookie.Value, func(token *jwt.Token) (interface{}, error) {
 				return []byte(jwtSecret), nil
-			})
+			}, jwt.WithValidMethods([]string{jwt.SigningMethodHS256.Alg()}))
 
 			if err != nil || !token.Valid {
 				http.Error(w, "Unauthorized: invalid token", http.StatusUnauthorized)

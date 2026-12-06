@@ -1,38 +1,121 @@
-import { useState, useEffect, useRef } from 'react';
+import { useState, useEffect, useRef, useCallback } from 'react';
 import { finishSession, getTodayStats } from '../api/pomodoro';
 import { Play, Square, Pause, Target } from 'lucide-react';
 import toast from 'react-hot-toast';
 
+const STORAGE_KEY = 'pomodoro_timer_v1';
+const DEFAULT_DURATION = 25;
+
+interface StoredTimer {
+  /** Момент окончания сессии (ms). null — таймер на паузе/остановлен. */
+  endTime: number | null;
+  /** Сколько секунд оставалось на момент сохранения. */
+  timeLeft: number;
+  /** Выбранная длительность в минутах. */
+  duration: number;
+}
+
+function readStoredTimer(): StoredTimer | null {
+  try {
+    const raw = localStorage.getItem(STORAGE_KEY);
+    if (!raw) return null;
+    const parsed = JSON.parse(raw) as Partial<StoredTimer>;
+    if (typeof parsed.duration !== 'number' || typeof parsed.timeLeft !== 'number') {
+      return null;
+    }
+    return {
+      endTime: typeof parsed.endTime === 'number' ? parsed.endTime : null,
+      timeLeft: parsed.timeLeft,
+      duration: parsed.duration,
+    };
+  } catch {
+    return null;
+  }
+}
+
+function saveStoredTimer(timer: StoredTimer | null) {
+  try {
+    if (timer) {
+      localStorage.setItem(STORAGE_KEY, JSON.stringify(timer));
+    } else {
+      localStorage.removeItem(STORAGE_KEY);
+    }
+  } catch {
+    // localStorage может быть недоступен (private mode) — таймер продолжит работать в памяти
+  }
+}
+
 export default function Pomodoro() {
-  // Настройки времени
-  const [selectedDuration, setSelectedDuration] = useState(25); // В минутах
-  const [timeLeft, setTimeLeft] = useState(selectedDuration * 60);
+  const [selectedDuration, setSelectedDuration] = useState(DEFAULT_DURATION);
+  const [timeLeft, setTimeLeft] = useState(DEFAULT_DURATION * 60);
   const [isRunning, setIsRunning] = useState(false);
-  
+
   // Статистика
   const [todaySessions, setTodaySessions] = useState(0);
-  
+
   const endTimeRef = useRef<number | null>(null);
 
-  // При изменении ползунка обновляем таймер (если он не запущен)
-  useEffect(() => {
-    if (!isRunning) {
-      setTimeLeft(selectedDuration * 60);
-    }
-  }, [selectedDuration]);
-
-  useEffect(() => {
-    fetchStats();
-  }, []);
-
-  const fetchStats = async () => {
+  const loadStats = useCallback(async () => {
     try {
       const data = await getTodayStats();
       setTodaySessions(data.total_sessions_today);
-    } catch (e) {
-      console.error(e);
+    } catch {
+      // Сеть/сервер недоступны — не ломаем таймер из-за статистики
     }
-  };
+  }, []);
+
+  // Загружаем статистику при открытии и при возвращении на вкладку
+  useEffect(() => {
+    // eslint-disable-next-line react-hooks/set-state-in-effect
+    void loadStats();
+  }, [loadStats]);
+
+  useEffect(() => {
+    const handleVisible = () => {
+      if (document.visibilityState === 'visible') void loadStats();
+    };
+    document.addEventListener('visibilitychange', handleVisible);
+    window.addEventListener('focus', loadStats);
+    return () => {
+      document.removeEventListener('visibilitychange', handleVisible);
+      window.removeEventListener('focus', loadStats);
+    };
+  }, [loadStats]);
+
+  // Восстанавливаем таймер после перезагрузки/закрытия вкладки.
+  // Это разовая гидратация из localStorage — setState здесь оправдан.
+  /* eslint-disable react-hooks/set-state-in-effect */
+  useEffect(() => {
+    const stored = readStoredTimer();
+    if (!stored) return;
+
+    if (stored.endTime != null && stored.endTime > Date.now()) {
+      setSelectedDuration(stored.duration);
+      setTimeLeft(Math.max(1, Math.ceil((stored.endTime - Date.now()) / 1000)));
+      setIsRunning(true);
+      endTimeRef.current = stored.endTime;
+      return;
+    }
+
+    if (stored.endTime != null) {
+      // Таймер завершился, пока вкладка была закрыта — засчитываем сессию.
+      saveStoredTimer(null);
+      void (async () => {
+        try {
+          await finishSession('Фокус сессия', stored.duration);
+          toast.success(`Помидорка на ${stored.duration} мин засчитана`);
+          await loadStats();
+        } catch {
+          toast.error('Не удалось сохранить завершённую сессию');
+        }
+      })();
+      return;
+    }
+
+    setSelectedDuration(stored.duration);
+    setTimeLeft(stored.timeLeft);
+  }, [loadStats]);
+  /* eslint-enable react-hooks/set-state-in-effect */
 
   const requestNotificationPermission = async () => {
     if ('Notification' in window && Notification.permission === 'default') {
@@ -40,69 +123,91 @@ export default function Pomodoro() {
     }
   };
 
+  const handleSessionComplete = useCallback(async () => {
+    setIsRunning(false);
+    endTimeRef.current = null;
+    setTimeLeft(selectedDuration * 60);
+    saveStoredTimer(null);
+
+    if ('Notification' in window && Notification.permission === 'granted') {
+      new Notification('Помидорка завершена!', {
+        body: `Вы сфокусированно отработали ${selectedDuration} минут. Пора отдохнуть!`,
+        icon: '/pwa-192x192.png',
+      });
+    }
+    if ('vibrate' in navigator) {
+      navigator.vibrate([200, 100, 200, 100, 500]);
+    }
+
+    try {
+      await finishSession('Фокус сессия', selectedDuration);
+      toast.success(`+1 помидорка (${selectedDuration} мин)`);
+      await loadStats();
+    } catch {
+      toast.error('Ошибка сохранения сессии');
+    }
+  }, [selectedDuration, loadStats]);
+
   // Главный цикл таймера
   useEffect(() => {
     if (!isRunning) return;
 
-    const interval = setInterval(() => {
+    const tick = () => {
       if (!endTimeRef.current) return;
 
-      const now = Date.now();
-      const remaining = Math.max(0, Math.ceil((endTimeRef.current - now) / 1000));
-
+      const remaining = Math.max(0, Math.ceil((endTimeRef.current - Date.now()) / 1000));
       setTimeLeft(remaining);
 
       if (remaining <= 0) {
         clearInterval(interval);
-        handleSessionComplete();
+        void handleSessionComplete();
       }
-    }, 200);
+    };
+
+    const interval = setInterval(tick, 250);
+    tick();
 
     return () => clearInterval(interval);
-  }, [isRunning, selectedDuration]);
-
-  const handleSessionComplete = async () => {
-    setIsRunning(false);
-    endTimeRef.current = null;
-    setTimeLeft(selectedDuration * 60);
-    
-    // --- Уведомления и Вибрация ---
-    if ('Notification' in window && Notification.permission === 'granted') {
-      new Notification('Помидорка завершена!', {
-        body: `Вы сфокусированно отработали ${selectedDuration} минут. Пора отдохнуть!`,
-        icon: '/pwa-192x192.png'
-      });
-    }
-    if ('vibrate' in navigator) {
-      navigator.vibrate([200, 100, 200, 100, 500]); // Двойная вибрация
-    }
-
-    try {
-      // Отправляем РЕАЛЬНОЕ количество минут на бэкенд
-      await finishSession('Фокус сессия', selectedDuration);
-      toast.success(`+1 помидорка (${selectedDuration} мин)`);
-      fetchStats();
-    } catch (err) {
-      toast.error('Ошибка сохранения сессии');
-    }
-  };
+  }, [isRunning, handleSessionComplete]);
 
   const startTimer = () => {
-    requestNotificationPermission(); // Запрашиваем права при первом клике на Play (требование iOS/Android)
-    endTimeRef.current = Date.now() + timeLeft * 1000;
+    void requestNotificationPermission();
+
+    const startRemaining = timeLeft > 0 ? timeLeft : selectedDuration * 60;
+    const endTime = Date.now() + startRemaining * 1000;
+
+    endTimeRef.current = endTime;
+    setTimeLeft(startRemaining);
     setIsRunning(true);
+    saveStoredTimer({ endTime, timeLeft: startRemaining, duration: selectedDuration });
   };
 
   const pauseTimer = () => {
-    setIsRunning(false);
+    const remaining = endTimeRef.current
+      ? Math.max(0, Math.ceil((endTimeRef.current - Date.now()) / 1000))
+      : timeLeft;
+
     endTimeRef.current = null;
+    setIsRunning(false);
+    setTimeLeft(remaining);
+    saveStoredTimer({ endTime: null, timeLeft: remaining, duration: selectedDuration });
   };
 
   const stopTimer = () => {
     if (!window.confirm('Прервать текущую помидорку? Прогресс будет потерян.')) return;
-    setIsRunning(false);
+
     endTimeRef.current = null;
+    setIsRunning(false);
     setTimeLeft(selectedDuration * 60);
+    saveStoredTimer(null);
+  };
+
+  const handleDurationChange = (value: number) => {
+    setSelectedDuration(value);
+    if (!isRunning) {
+      setTimeLeft(value * 60);
+      saveStoredTimer({ endTime: null, timeLeft: value * 60, duration: value });
+    }
   };
 
   const formatTime = (seconds: number) => {
@@ -114,13 +219,11 @@ export default function Pomodoro() {
   // Вычисления для SVG кольца
   const radius = 120;
   const circumference = 2 * Math.PI * radius;
-  // Считаем прогресс относительно ВЫБРАННОГО времени
   const totalSeconds = selectedDuration * 60;
   const strokeDashoffset = circumference - (timeLeft / totalSeconds) * circumference;
 
   return (
     <div className="flex flex-col h-full items-center justify-center p-6">
-      
       <div className="text-center mb-8">
         <h2 className="text-2xl font-bold text-emerald-400">Фокус</h2>
         <p className="text-gray-400 text-sm mt-1">Ни на что не отвлекайтесь</p>
@@ -146,18 +249,18 @@ export default function Pomodoro() {
         </div>
       </div>
 
-      {/* Выбор времени (Скрываем, когда таймер идет) */}
+      {/* Выбор времени (скрываем, когда таймер идет) */}
       <div className={`w-full max-w-xs mb-8 transition-opacity duration-300 ${isRunning ? 'opacity-0 pointer-events-none h-0' : 'opacity-100'}`}>
         <div className="flex justify-between text-gray-400 text-xs mb-2 px-1">
           <span>5 м</span>
           <span className="text-emerald-400 font-bold">{selectedDuration} мин</span>
           <span>55 м</span>
         </div>
-        <input 
-          type="range" 
+        <input
+          type="range"
           min="5" max="55" step="5"
           value={selectedDuration}
-          onChange={(e) => setSelectedDuration(Number(e.target.value))}
+          onChange={(e) => handleDurationChange(Number(e.target.value))}
           className="w-full h-1.5 bg-gray-700 rounded-lg appearance-none cursor-pointer accent-emerald-500"
         />
       </div>
@@ -173,8 +276,8 @@ export default function Pomodoro() {
             <Pause size={28} />
           </button>
         )}
-        
-        <button 
+
+        <button
           onClick={stopTimer}
           disabled={timeLeft === selectedDuration * 60}
           className="bg-red-600 hover:bg-red-500 disabled:bg-gray-800 disabled:text-gray-600 text-white w-16 h-16 rounded-full flex items-center justify-center transition-transform active:scale-90"
@@ -186,13 +289,12 @@ export default function Pomodoro() {
       {/* Статистика: Сессии за сегодня */}
       <div className="bg-gray-800 px-6 py-4 rounded-2xl border border-gray-700 flex flex-col items-center min-w-[150px]">
         <span className="text-gray-400 text-xs uppercase tracking-wider mb-1 flex items-center gap-1">
-          <Target size={14}/> Сегодня закрыто
+          <Target size={14} /> Сегодня закрыто
         </span>
         <div className="text-2xl font-bold text-emerald-400">
           {todaySessions} <span className="text-sm font-normal text-gray-400">🍅</span>
         </div>
       </div>
-
     </div>
   );
 }
