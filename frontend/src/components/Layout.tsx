@@ -1,43 +1,100 @@
 import { Outlet, NavLink } from 'react-router-dom';
-import { Wallet, Timer, Target, BarChart2 } from 'lucide-react'; // <-- Добавили Target
+import { Wallet, Timer, Target, BarChart2 } from 'lucide-react';
 
+const NAV_ITEMS = [
+  {
+    to: '/',
+    label: 'Финансы',
+    icon: Wallet,
+    mobileActive: 'text-emerald-400',
+    desktopActive: 'border-emerald-500/20 bg-emerald-500/10 text-emerald-300',
+  },
+  {
+    to: '/habits',
+    label: 'Привычки',
+    icon: Target,
+    mobileActive: 'text-blue-400',
+    desktopActive: 'border-blue-500/20 bg-blue-500/10 text-blue-300',
+  },
+  {
+    to: '/pomodoro',
+    label: 'Таймер',
+    icon: Timer,
+    mobileActive: 'text-rose-400',
+    desktopActive: 'border-rose-500/20 bg-rose-500/10 text-rose-300',
+  },
+  {
+    to: '/analytics',
+    label: 'Сводка',
+    icon: BarChart2,
+    mobileActive: 'text-purple-400',
+    desktopActive: 'border-purple-500/20 bg-purple-500/10 text-purple-300',
+  },
+];
 
 export default function Layout() {
   return (
-    <div className="flex flex-col h-screen bg-gray-900 text-gray-100 font-sans">
-      <header className="p-4 border-b border-gray-800 text-center font-bold text-xl tracking-wide bg-gray-900 sticky top-0 z-10">
-        Productivity
-      </header>
+    <div className="flex h-screen bg-gray-900 font-sans text-gray-100">
+      {/* Боковая навигация для широких экранов */}
+      <aside className="hidden w-60 shrink-0 flex-col border-r border-gray-800 bg-gray-950/40 px-4 py-6 lg:flex">
+        <div className="mb-8 px-2 text-xl font-bold tracking-wide">Productivity</div>
 
-      <main className="flex-1 overflow-hidden relative max-w-md w-full mx-auto">
-        <Outlet />
-      </main>
+        <nav className="flex flex-col gap-1.5">
+          {NAV_ITEMS.map(({ to, label, icon: Icon, desktopActive }) => (
+            <NavLink
+              key={to}
+              to={to}
+              end
+              className={({ isActive }) =>
+                `flex items-center gap-3 rounded-xl border px-3 py-2.5 text-sm font-medium transition-colors ${
+                  isActive
+                    ? desktopActive
+                    : 'border-transparent text-gray-400 hover:bg-gray-800/70 hover:text-gray-200'
+                }`
+              }
+            >
+              <Icon size={20} />
+              <span>{label}</span>
+            </NavLink>
+          ))}
+        </nav>
 
-      <nav className="bg-gray-800 border-t border-gray-700 pb-safe z-20 relative">
-        <div className="max-w-md mx-auto flex justify-around p-3">
-          
-          <NavLink to="/" className={({ isActive }) => `flex flex-col items-center gap-1 transition-colors ${isActive ? 'text-emerald-400' : 'text-gray-500 hover:text-gray-300'}`}>
-            <Wallet size={24} />
-            <span className="text-[10px] font-medium uppercase tracking-wider">Финансы</span>
-          </NavLink>
+        <div className="mt-auto px-2 text-xs text-gray-600">Be_better²</div>
+      </aside>
 
-          <NavLink to="/habits" className={({ isActive }) => `flex flex-col items-center gap-1 transition-colors ${isActive ? 'text-blue-400' : 'text-gray-500 hover:text-gray-300'}`}>
-            <Target size={24} />
-            <span className="text-[10px] font-medium uppercase tracking-wider">Привычки</span>
-          </NavLink>
+      <div className="flex min-w-0 flex-1 flex-col">
+        {/* Мобильная шапка */}
+        <header className="sticky top-0 z-10 border-b border-gray-800 bg-gray-900 p-4 text-center text-xl font-bold tracking-wide lg:hidden">
+          Productivity
+        </header>
 
-          <NavLink to="/pomodoro" className={({ isActive }) => `flex flex-col items-center gap-1 transition-colors ${isActive ? 'text-rose-400' : 'text-gray-500 hover:text-gray-300'}`}>
-            <Timer size={24} />
-            <span className="text-[10px] font-medium uppercase tracking-wider">Таймер</span>
-          </NavLink>
+        <main className="relative min-h-0 flex-1 overflow-hidden lg:px-8 lg:py-6">
+          <div className="mx-auto h-full w-full max-w-md lg:max-w-7xl">
+            <Outlet />
+          </div>
+        </main>
 
-          <NavLink to="/analytics" className={({ isActive }) => `flex flex-col items-center gap-1 transition-colors ${isActive ? 'text-purple-400' : 'text-gray-500 hover:text-gray-300'}`}>
-            <BarChart2 size={24} />
-            <span className="text-[10px] font-medium uppercase tracking-wider">Сводка</span>
-          </NavLink>
-
-        </div>
-      </nav>
+        {/* Мобильная нижняя навигация */}
+        <nav className="relative z-20 border-t border-gray-700 bg-gray-800 pb-safe lg:hidden">
+          <div className="mx-auto flex max-w-md justify-around p-3">
+            {NAV_ITEMS.map(({ to, label, icon: Icon, mobileActive }) => (
+              <NavLink
+                key={to}
+                to={to}
+                end
+                className={({ isActive }) =>
+                  `flex flex-col items-center gap-1 transition-colors ${
+                    isActive ? mobileActive : 'text-gray-500 hover:text-gray-300'
+                  }`
+                }
+              >
+                <Icon size={24} />
+                <span className="text-[10px] font-medium uppercase tracking-wider">{label}</span>
+              </NavLink>
+            ))}
+          </div>
+        </nav>
+      </div>
     </div>
   );
 }

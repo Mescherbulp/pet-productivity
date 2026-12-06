@@ -17,6 +17,60 @@ type FinanceTransaction = Transaction & { isOffline?: boolean };
 
 const PAGE_SIZE = 50;
 
+interface TagCloudProps {
+  tags: TagCount[];
+  activeTag: string | null;
+  maxTagCount: number;
+  onSelect: (tag: string) => void;
+  onReset: () => void;
+  variant: 'row' | 'panel';
+}
+
+function TagCloud({ tags, activeTag, maxTagCount, onSelect, onReset, variant }: TagCloudProps) {
+  if (tags.length === 0) {
+    return <p className="text-sm text-gray-500">Пока нет тегов — добавьте первую трату с #тегом.</p>;
+  }
+
+  return (
+    <div className={variant === 'panel' ? 'flex flex-wrap gap-2' : 'flex flex-wrap items-center gap-1.5'}>
+      {tags.map(({ tag, count }) => {
+        const isActive = activeTag === tag;
+        const fontSize = 0.78 + (count / maxTagCount) * 0.35;
+
+        return (
+          <button
+            key={tag}
+            type="button"
+            onClick={() => onSelect(tag)}
+            style={{ fontSize: `${fontSize}rem` }}
+            className={`rounded-full border px-3 py-1 font-medium transition-colors ${
+              isActive
+                ? 'border-blue-400 bg-blue-500 text-white shadow-md shadow-blue-900/40'
+                : 'border-gray-700 bg-gray-800/80 text-blue-300 hover:border-blue-500 hover:text-blue-200'
+            }`}
+            title={`Трат с тегом #${tag}: ${count}`}
+          >
+            #{tag}
+            <span className={`ml-1 text-[0.65em] ${isActive ? 'text-blue-100' : 'text-gray-500'}`}>
+              {count}
+            </span>
+          </button>
+        );
+      })}
+
+      {activeTag && (
+        <button
+          type="button"
+          onClick={onReset}
+          className="inline-flex items-center gap-1 rounded-full border border-gray-700 bg-gray-900 px-3 py-1 text-xs text-gray-400 transition-colors hover:text-white"
+        >
+          <X size={12} /> сбросить
+        </button>
+      )}
+    </div>
+  );
+}
+
 export default function Finance() {
   const [transactions, setTransactions] = useState<FinanceTransaction[]>([]);
   const [inputText, setInputText] = useState('');
@@ -331,177 +385,173 @@ export default function Finance() {
   const maxTagCount = Math.max(1, ...tagCloud.map((tag) => tag.count));
 
   return (
-    <div className="flex flex-col h-full relative">
-      {/* Плашка "Нет сети" */}
-      {!isOnline && (
-        <div className="bg-red-500/20 text-red-400 text-xs font-bold text-center py-1 flex items-center justify-center gap-2">
-          <WifiOff size={14} /> Работаем в офлайн-режиме
+    <div className="flex h-full min-h-0 flex-col lg:grid lg:grid-cols-[260px_minmax(0,1fr)] lg:gap-6">
+      {/* Облако тегов: слева от чата на широких экранах */}
+      <aside className="hidden min-h-0 flex-col rounded-2xl border border-gray-800 bg-gray-900/60 p-4 lg:flex">
+        <div className="mb-3 flex items-baseline justify-between gap-2">
+          <h3 className="text-sm font-semibold text-gray-200">Облако тегов</h3>
+          <span className="text-[11px] text-gray-500">{tagCloud.length}</span>
         </div>
-      )}
-
-      {/* Облако тегов */}
-      {tagCloud.length > 0 && (
-        <div className="px-2 pt-2">
-          <div className="flex flex-wrap items-center gap-1.5">
-            {tagCloud.map(({ tag, count }) => {
-              const isActive = activeTag === tag;
-              const fontSize = 0.78 + (count / maxTagCount) * 0.35;
-
-              return (
-                <button
-                  key={tag}
-                  type="button"
-                  onClick={() => handleTagClick(tag)}
-                  style={{ fontSize: `${fontSize}rem` }}
-                  className={`rounded-full border px-3 py-1 font-medium transition-colors ${
-                    isActive
-                      ? 'bg-blue-500 border-blue-400 text-white shadow-md shadow-blue-900/40'
-                      : 'bg-gray-800/80 border-gray-700 text-blue-300 hover:border-blue-500 hover:text-blue-200'
-                  }`}
-                  title={`Трат с тегом #${tag}: ${count}`}
-                >
-                  #{tag}
-                  <span className={`ml-1 text-[0.65em] ${isActive ? 'text-blue-100' : 'text-gray-500'}`}>
-                    {count}
-                  </span>
-                </button>
-              );
-            })}
-
-            {activeTag && (
-              <button
-                type="button"
-                onClick={() => setActiveTag(null)}
-                className="inline-flex items-center gap-1 rounded-full border border-gray-700 bg-gray-900 px-3 py-1 text-xs text-gray-400 transition-colors hover:text-white"
-              >
-                <X size={12} /> сбросить
-              </button>
-            )}
-          </div>
+        <div className="min-h-0 flex-1 overflow-y-auto pr-1 scrollbar-hide">
+          <TagCloud
+            tags={tagCloud}
+            activeTag={activeTag}
+            maxTagCount={maxTagCount}
+            onSelect={handleTagClick}
+            onReset={() => setActiveTag(null)}
+            variant="panel"
+          />
         </div>
-      )}
+        <p className="mt-3 text-[11px] leading-relaxed text-gray-500">
+          Нажмите на тег, чтобы отфильтровать траты.
+        </p>
+      </aside>
 
-      {/* Лента транзакций */}
-      <div
-        ref={scrollContainerRef}
-        onScroll={handleScroll}
-        className="flex-1 overflow-y-auto pb-36 space-y-3 scrollbar-hide pt-2 px-2"
-      >
-        {transactions.length === 0 ? (
-          <div className="text-center text-gray-500 mt-10">
-            {activeTag ? `Нет трат с тегом #${activeTag}` : 'Список пуст.'}
+      {/* Колонка чата */}
+      <div className="relative flex h-full min-h-0 min-w-0 flex-col">
+        {/* Плашка "Нет сети" */}
+        {!isOnline && (
+          <div className="flex items-center justify-center gap-2 bg-red-500/20 py-1 text-xs font-bold text-red-400">
+            <WifiOff size={14} /> Работаем в офлайн-режиме
           </div>
-        ) : (
-          <>
-            <div className="text-center text-gray-600 text-[10px] py-1">
-              {isLoadingMore
-                ? 'Загрузка более ранних трат...'
-                : hasMore
-                  ? 'Прокрутите вверх, чтобы загрузить ещё'
-                  : 'Это все траты'}
-            </div>
-
-            {transactions.map((tx) => {
-              const isIncome = tx.amount > 0;
-              return (
-                <div
-                  key={tx.id}
-                  className={`group relative p-3 rounded-2xl max-w-[85%] ${
-                    isIncome
-                      ? 'bg-emerald-900/40 border border-emerald-800/50 self-start mr-auto'
-                      : 'bg-gray-800 border border-gray-700 self-end ml-auto'
-                  } ${tx.isOffline ? 'opacity-60 border-dashed' : ''}`} /* <-- Офлайн транзакции полупрозрачные и пунктирные */
-                >
-                  <button
-                    onClick={() => handleDelete(tx.id, tx.isOffline)}
-                    className={`absolute top-1/2 -translate-y-1/2 p-2 bg-red-500/10 text-red-400 rounded-full opacity-0 group-hover:opacity-100 transition-opacity ${
-                      isIncome ? '-right-10' : '-left-10'
-                    }`}
-                  >
-                    <Trash2 size={18} />
-                  </button>
-
-                  <div className="flex items-center gap-2 mb-1">
-                    {isIncome ? <TrendingUp size={16} className="text-emerald-400"/> : <TrendingDown size={16} className="text-red-400"/>}
-                    <span className={`font-bold text-lg ${isIncome ? 'text-emerald-400' : 'text-gray-100'}`}>
-                      {tx.amount} ₽
-                    </span>
-                    {tx.isOffline && <Cloud size={14} className="text-gray-500 ml-auto" aria-label="Ожидает отправки" />}
-                  </div>
-
-                  <p className="text-gray-300 text-sm">{tx.description}</p>
-
-                  {tx.tags && tx.tags.length > 0 && (
-                    <div className="flex flex-wrap gap-1 mt-2">
-                      {tx.tags.map(tag => (
-                        <button
-                          key={tag}
-                          type="button"
-                          onClick={() => handleTagClick(tag)}
-                          className={`text-xs px-2 py-0.5 rounded-full transition-colors ${
-                            activeTag === tag
-                              ? 'bg-blue-500 text-white'
-                              : 'bg-gray-900 text-blue-400 hover:bg-gray-700'
-                          }`}
-                        >
-                          #{tag}
-                        </button>
-                      ))}
-                    </div>
-                  )}
-                  <div className="text-[10px] text-gray-500 mt-1 text-right">
-                    {new Date(tx.created_at).toLocaleTimeString([], {hour: '2-digit', minute:'2-digit'})}
-                  </div>
-                </div>
-              );
-            })}
-          </>
         )}
-      </div>
 
-      {/* Зона ввода */}
-      <div className="absolute inset-x-0 bottom-0 z-10 pointer-events-none bg-gray-900 rounded-t-full">
-        <div className="px-2 pb-2 -mt-2 pointer-events-auto">
-          <div className="rounded-[1.5rem] border border-gray-700/80 bg-gray-900/95 backdrop-blur-md shadow-[0_-12px_40px_rgba(0,0,0,0.35)] px-2 pt-2 pb-[calc(0.75rem+env(safe-area-inset-bottom))]">
-            {/* --- Подсказки тегов --- */}
-            {suggestions.length > 0 && (
-              <div className="flex gap-2 mb-2 px-2 overflow-x-auto scrollbar-hide">
-                {suggestions.map(tag => (
-                  <button
-                    key={tag}
-                    type="button"
-                    onClick={() => handleAddSuggestion(tag)}
-                    className="bg-blue-600/20 text-blue-400 border border-blue-500/30 px-3 py-1 rounded-full text-xs font-medium whitespace-nowrap transition-colors hover:bg-blue-600/40"
-                  >
-                    + #{tag}
-                  </button>
-                ))}
+        {/* Облако тегов на мобильных: с отступом-«подбородком» и разделителем */}
+        {tagCloud.length > 0 && (
+          <div className="border-b border-gray-800/70 px-2 pb-3 pt-2 lg:hidden">
+            <TagCloud
+              tags={tagCloud}
+              activeTag={activeTag}
+              maxTagCount={maxTagCount}
+              onSelect={handleTagClick}
+              onReset={() => setActiveTag(null)}
+              variant="row"
+            />
+          </div>
+        )}
+
+        {/* Лента транзакций */}
+        <div
+          ref={scrollContainerRef}
+          onScroll={handleScroll}
+          className="flex-1 space-y-3 overflow-y-auto pb-36 pl-2 pr-2 pt-3 scrollbar-hide lg:pr-4"
+        >
+          {transactions.length === 0 ? (
+            <div className="mt-10 text-center text-gray-500">
+              {activeTag ? `Нет трат с тегом #${activeTag}` : 'Список пуст.'}
+            </div>
+          ) : (
+            <>
+              <div className="py-1 text-center text-[10px] text-gray-600">
+                {isLoadingMore
+                  ? 'Загрузка более ранних трат...'
+                  : hasMore
+                    ? 'Прокрутите вверх, чтобы загрузить ещё'
+                    : 'Это все траты'}
               </div>
-            )}
 
-            <form onSubmit={handleSubmit} className="flex items-center gap-2">
-              <input
-                type="text"
-                value={inputText}
-                onChange={(e) => {
-                  const value = e.target.value;
-                  setInputText(value);
-                  if (!isOnline || value.trim().length < 3) {
-                    setSuggestions([]);
-                  }
-                }}
-                placeholder={isOnline ? "-150 Кофе #еда" : "Записать офлайн..."}
-                className="flex-1 bg-gray-800 text-white rounded-full py-3 px-4 focus:outline-none focus:ring-1 focus:ring-blue-500 border border-gray-700 shadow-inner"
-                autoComplete="off"
-              />
-              <button
-                type="submit"
-                disabled={!inputText.trim()}
-                className="bg-blue-600 hover:bg-blue-500 disabled:opacity-50 text-white p-3 rounded-full transition-colors flex items-center justify-center shadow-lg shadow-blue-900/30"
-              >
-                <Send size={20} />
-              </button>
-            </form>
+              {transactions.map((tx) => {
+                const isIncome = tx.amount > 0;
+                return (
+                  <div
+                    key={tx.id}
+                    className={`group relative max-w-[85%] rounded-2xl p-3 lg:max-w-md ${
+                      isIncome
+                        ? 'mr-auto self-start border border-emerald-800/50 bg-emerald-900/40'
+                        : 'ml-auto self-end border border-gray-700 bg-gray-800'
+                    } ${tx.isOffline ? 'border-dashed opacity-60' : ''}`} /* <-- Офлайн транзакции полупрозрачные и пунктирные */
+                  >
+                    <button
+                      onClick={() => handleDelete(tx.id, tx.isOffline)}
+                      className={`absolute top-1/2 -translate-y-1/2 rounded-full bg-red-500/10 p-2 text-red-400 opacity-0 transition-opacity group-hover:opacity-100 ${
+                        isIncome ? '-right-10' : '-left-10'
+                      }`}
+                    >
+                      <Trash2 size={18} />
+                    </button>
+
+                    <div className="mb-1 flex items-center gap-2">
+                      {isIncome ? <TrendingUp size={16} className="text-emerald-400"/> : <TrendingDown size={16} className="text-red-400"/>}
+                      <span className={`text-lg font-bold ${isIncome ? 'text-emerald-400' : 'text-gray-100'}`}>
+                        {tx.amount} ₽
+                      </span>
+                      {tx.isOffline && <Cloud size={14} className="ml-auto text-gray-500" aria-label="Ожидает отправки" />}
+                    </div>
+
+                    <p className="text-sm text-gray-300">{tx.description}</p>
+
+                    {tx.tags && tx.tags.length > 0 && (
+                      <div className="mt-2 flex flex-wrap gap-1">
+                        {tx.tags.map(tag => (
+                          <button
+                            key={tag}
+                            type="button"
+                            onClick={() => handleTagClick(tag)}
+                            className={`rounded-full px-2 py-0.5 text-xs transition-colors ${
+                              activeTag === tag
+                                ? 'bg-blue-500 text-white'
+                                : 'bg-gray-900 text-blue-400 hover:bg-gray-700'
+                            }`}
+                          >
+                            #{tag}
+                          </button>
+                        ))}
+                      </div>
+                    )}
+                    <div className="mt-1 text-right text-[10px] text-gray-500">
+                      {new Date(tx.created_at).toLocaleTimeString([], {hour: '2-digit', minute:'2-digit'})}
+                    </div>
+                  </div>
+                );
+              })}
+            </>
+          )}
+        </div>
+
+        {/* Зона ввода */}
+        <div className="pointer-events-none absolute inset-x-0 bottom-0 z-10 rounded-t-full bg-gray-900">
+          <div className="-mt-2 px-2 pb-2 pointer-events-auto">
+            <div className="rounded-[1.5rem] border border-gray-700/80 bg-gray-900/95 px-2 pb-[calc(0.75rem+env(safe-area-inset-bottom))] pt-2 shadow-[0_-12px_40px_rgba(0,0,0,0.35)] backdrop-blur-md">
+              {/* --- Подсказки тегов --- */}
+              {suggestions.length > 0 && (
+                <div className="mb-2 flex gap-2 overflow-x-auto px-2 scrollbar-hide">
+                  {suggestions.map(tag => (
+                    <button
+                      key={tag}
+                      type="button"
+                      onClick={() => handleAddSuggestion(tag)}
+                      className="whitespace-nowrap rounded-full border border-blue-500/30 bg-blue-600/20 px-3 py-1 text-xs font-medium text-blue-400 transition-colors hover:bg-blue-600/40"
+                    >
+                      + #{tag}
+                    </button>
+                  ))}
+                </div>
+              )}
+
+              <form onSubmit={handleSubmit} className="flex items-center gap-2">
+                <input
+                  type="text"
+                  value={inputText}
+                  onChange={(e) => {
+                    const value = e.target.value;
+                    setInputText(value);
+                    if (!isOnline || value.trim().length < 3) {
+                      setSuggestions([]);
+                    }
+                  }}
+                  placeholder={isOnline ? "-150 Кофе #еда" : "Записать офлайн..."}
+                  className="flex-1 rounded-full border border-gray-700 bg-gray-800 px-4 py-3 text-white shadow-inner focus:outline-none focus:ring-1 focus:ring-blue-500"
+                  autoComplete="off"
+                />
+                <button
+                  type="submit"
+                  disabled={!inputText.trim()}
+                  className="flex items-center justify-center rounded-full bg-blue-600 p-3 text-white shadow-lg shadow-blue-900/30 transition-colors hover:bg-blue-500 disabled:opacity-50"
+                >
+                  <Send size={20} />
+                </button>
+              </form>
+            </div>
           </div>
         </div>
       </div>

@@ -69,29 +69,39 @@ export default function Analytics() {
     }
   };
 
-  if (isLoading || !summary) return <div className="text-center mt-10">Сбор данных...</div>;
+  if (isLoading || !summary) return <div className="mt-10 text-center">Сбор данных...</div>;
+
   return (
-    <div className="flex flex-col h-full overflow-y-auto pb-20 p-4 space-y-6 scrollbar-hide">
-      
-      {/* Шапка со статистикой и кнопкой выхода */}
-      <div className="flex justify-between items-center mb-4">
+    <div className="flex h-full flex-col overflow-y-auto p-4 pb-20 scrollbar-hide lg:p-0 lg:pb-0">
+      {/* Шапка со статистикой и кнопками */}
+      <div className="mb-4 flex items-center justify-between gap-4">
         <div>
-          <h2 className="text-2xl font-bold text-white flex items-center gap-2">
+          <h2 className="flex items-center gap-2 text-2xl font-bold text-white">
             <BarChart2 size={24} className="text-purple-400" /> Сводка
           </h2>
-          <p className="text-gray-400 text-sm mt-1">Ваши достижения в цифрах</p>
+          <p className="mt-1 text-sm text-gray-400">Ваши достижения в цифрах</p>
         </div>
-        <button 
-          onClick={logout}
-          className="p-2 bg-gray-800 border border-gray-700 text-gray-400 hover:text-red-400 rounded-xl transition-colors"
-          title="Выйти из аккаунта"
-        >
-          <LogOut size={20} />
-        </button>
+        <div className="flex items-center gap-2">
+          <button
+            type="button"
+            onClick={handleExportCsv}
+            className="inline-flex items-center gap-2 rounded-xl border border-gray-700 bg-gray-800 px-3 py-2 text-xs font-semibold text-gray-200 transition-colors hover:bg-gray-700"
+            title="Выгрузить финансы в CSV"
+          >
+            <Download size={16} /> <span className="hidden sm:inline">CSV</span>
+          </button>
+          <button
+            onClick={logout}
+            className="rounded-xl border border-gray-700 bg-gray-800 p-2 text-gray-400 transition-colors hover:text-red-400"
+            title="Выйти из аккаунта"
+          >
+            <LogOut size={20} />
+          </button>
+        </div>
       </div>
 
       {/* Переключение месяца для финансовой сводки */}
-      <div className="flex items-center justify-between rounded-2xl border border-gray-700 bg-gray-800 px-3 py-2">
+      <div className="mb-4 flex items-center justify-between rounded-2xl border border-gray-700 bg-gray-800 px-3 py-2">
         <button
           type="button"
           onClick={() => changeMonth(-1)}
@@ -121,105 +131,100 @@ export default function Analytics() {
         </button>
       </div>
 
-      {/* Карточки Финансов */}
-      <div className={`grid grid-cols-2 gap-4 transition-opacity ${isRefreshing ? 'opacity-60' : 'opacity-100'}`}>
-        <div className="bg-gray-800 border border-gray-700 p-4 rounded-2xl shadow-sm">
-          <div className="flex items-center gap-2 text-emerald-400 mb-2">
+      {/* Дашборд: на мобильных — лента, на широких экранах — сетка на один экран */}
+      <div className={`grid grid-cols-2 gap-4 transition-opacity xl:grid-cols-4 xl:gap-5 ${isRefreshing ? 'opacity-60' : 'opacity-100'}`}>
+        {/* Доходы */}
+        <div className="order-1 rounded-2xl border border-gray-700 bg-gray-800 p-4 shadow-sm xl:order-none xl:col-start-1 xl:row-start-1">
+          <div className="mb-2 flex items-center gap-2 text-emerald-400">
             <TrendingUp size={18} />
             <span className="text-sm font-medium">Доходы (мес)</span>
           </div>
           <div className="text-xl font-bold text-white">{summary.income_this_month} ₽</div>
         </div>
 
-        <div className="bg-gray-800 border border-gray-700 p-4 rounded-2xl shadow-sm">
-          <div className="flex items-center gap-2 text-red-400 mb-2">
+        {/* Расходы */}
+        <div className="order-2 rounded-2xl border border-gray-700 bg-gray-800 p-4 shadow-sm xl:order-none xl:col-start-2 xl:row-start-1">
+          <div className="mb-2 flex items-center gap-2 text-red-400">
             <TrendingDown size={18} />
             <span className="text-sm font-medium">Расходы (мес)</span>
           </div>
           <div className="text-xl font-bold text-white">{summary.expense_this_month} ₽</div>
         </div>
-      </div>
 
-      {/* Карточка Таймера */}
-      <div className="bg-gradient-to-br from-emerald-900/40 to-emerald-800/20 border border-emerald-800/50 p-5 rounded-2xl flex items-center gap-4">
-        <div className="bg-emerald-500/20 p-3 rounded-full text-emerald-400">
-          <Brain size={28} />
+        {/* График расходов — сразу под доходами и расходами на мобильных */}
+        <div className="order-3 col-span-2 rounded-2xl border border-gray-700 bg-gray-800 p-5 transition-opacity xl:order-none xl:col-span-2 xl:col-start-1 xl:row-start-2">
+          <h3 className="mb-4 text-sm font-medium text-gray-300">Структура расходов за месяц</h3>
+
+          {summary.expenses_by_tag && summary.expenses_by_tag.length > 0 ? (
+            <div className="h-64 w-full lg:h-72">
+              <ResponsiveContainer width="100%" height="100%">
+                <PieChart>
+                  <Pie
+                    data={summary.expenses_by_tag}
+                    dataKey="total"
+                    nameKey="tag"
+                    cx="50%"
+                    cy="50%"
+                    innerRadius={60}
+                    outerRadius={80}
+                    paddingAngle={5}
+                    stroke="none"
+                  >
+                    {summary.expenses_by_tag.map((_, index) => (
+                      <Cell key={`cell-${index}`} fill={COLORS[index % COLORS.length]} />
+                    ))}
+                  </Pie>
+                  <Tooltip
+                    formatter={(value: number) => [`${value} ₽`, 'Сумма']}
+                    contentStyle={{ backgroundColor: '#1f2937', borderColor: '#374151', color: '#fff', borderRadius: '8px' }}
+                    itemStyle={{ color: '#fff' }}
+                  />
+                  <Legend
+                    verticalAlign="bottom"
+                    height={36}
+                    wrapperStyle={{ fontSize: '12px', color: '#9ca3af' }}
+                  />
+                </PieChart>
+              </ResponsiveContainer>
+            </div>
+          ) : (
+            <div className="flex h-64 items-center justify-center text-sm text-gray-500 lg:h-72">
+              За этот месяц расходов нет
+            </div>
+          )}
         </div>
-        <div>
-          <div className="text-gray-300 text-sm font-medium mb-1">Всего времени в фокусе</div>
-          <div className="text-2xl font-bold text-white">
-            {Math.floor(summary.total_focused_minutes / 60)} ч. {summary.total_focused_minutes % 60} мин.
+
+        {/* Карточка Таймера */}
+        <div className="order-4 col-span-2 flex items-center gap-4 rounded-2xl border border-emerald-800/50 bg-gradient-to-br from-emerald-900/40 to-emerald-800/20 p-5 xl:order-none xl:col-span-1 xl:col-start-3 xl:row-start-1">
+          <div className="rounded-full bg-emerald-500/20 p-3 text-emerald-400">
+            <Brain size={28} />
+          </div>
+          <div>
+            <div className="mb-1 text-sm font-medium text-gray-300">Всего в фокусе</div>
+            <div className="whitespace-nowrap text-xl font-bold text-white">
+              {Math.floor(summary.total_focused_minutes / 60)} ч. {summary.total_focused_minutes % 60} мин.
+            </div>
           </div>
         </div>
-      </div>
 
-      {/* Карточка Привычек */}
-      <div className="bg-gradient-to-br from-blue-900/40 to-blue-800/20 border border-blue-800/50 p-5 rounded-2xl flex items-center gap-4">
-        <div className="bg-blue-500/20 p-3 rounded-full text-blue-400">
-          <Star size={28} />
-        </div>
-        <div>
-          <div className="text-gray-300 text-sm font-medium mb-1">Очки дисциплины</div>
-          <div className="text-2xl font-bold text-white">
-            {summary.total_habit_points} <span className="text-sm font-normal text-gray-400">pts</span>
+        {/* Карточка Привычек */}
+        <div className="order-5 col-span-2 flex items-center gap-4 rounded-2xl border border-blue-800/50 bg-gradient-to-br from-blue-900/40 to-blue-800/20 p-5 xl:order-none xl:col-span-1 xl:col-start-4 xl:row-start-1">
+          <div className="rounded-full bg-blue-500/20 p-3 text-blue-400">
+            <Star size={28} />
+          </div>
+          <div>
+            <div className="mb-1 text-sm font-medium text-gray-300">Дисциплина</div>
+            <div className="whitespace-nowrap text-xl font-bold text-white">
+              {summary.total_habit_points} <span className="text-sm font-normal text-gray-400">pts</span>
+            </div>
           </div>
         </div>
-      </div>
-      {/* График расходов по категориям */}
-      {summary.expenses_by_tag && summary.expenses_by_tag.length > 0 ? (
-        <div className={`bg-gray-800 border border-gray-700 p-5 rounded-2xl transition-opacity ${isRefreshing ? 'opacity-60' : 'opacity-100'}`}>
-          <h3 className="text-gray-300 text-sm font-medium mb-4">Структура расходов за месяц</h3>
 
-          <div className="h-64 w-full">
-            {/* ResponsiveContainer делает так, чтобы график сжимался под мобилки */}
-            <ResponsiveContainer width="100%" height="100%">
-              <PieChart>
-                <Pie
-                  data={summary.expenses_by_tag}
-                  dataKey="total"
-                  nameKey="tag"
-                  cx="50%"
-                  cy="50%"
-                  innerRadius={60}
-                  outerRadius={80}
-                  paddingAngle={5}
-                  stroke="none" // Убираем белую обводку, чтобы в темной теме смотрелось круто
-                >
-                  {summary.expenses_by_tag.map((_, index) => (
-                    <Cell key={`cell-${index}`} fill={COLORS[index % COLORS.length]} />
-                  ))}
-                </Pie>
-                <Tooltip 
-                  formatter={(value: number) => [`${value} ₽`, 'Сумма']} 
-                  contentStyle={{ backgroundColor: '#1f2937', borderColor: '#374151', color: '#fff', borderRadius: '8px' }}
-                  itemStyle={{ color: '#fff' }}
-                />
-                <Legend 
-                  verticalAlign="bottom" 
-                  height={36} 
-                  wrapperStyle={{ fontSize: '12px', color: '#9ca3af' }}
-                />
-              </PieChart>
-            </ResponsiveContainer>
-          </div>
+        {/* Карта активности */}
+        <div className="order-6 col-span-2 xl:order-none xl:col-span-2 xl:col-start-3 xl:row-start-2">
+          <HabitHeatmap />
         </div>
-      ) : (
-        <div className={`bg-gray-800 border border-gray-700 p-5 rounded-2xl text-center text-sm text-gray-500 transition-opacity ${isRefreshing ? 'opacity-60' : 'opacity-100'}`}>
-          За этот месяц расходов нет
-        </div>
-      )}
-
-      <HabitHeatmap />
-
-      <div className="flex justify-end px-1 pt-1">
-        <button
-          type="button"
-          onClick={handleExportCsv}
-          className="inline-flex items-center gap-2 rounded-full border border-gray-700 bg-gray-800 px-3 py-2 text-xs font-semibold text-gray-200 transition-colors hover:bg-gray-700"
-        >
-          <Download size={14} /> Выгрузка финансов в CSV
-        </button>
       </div>
-    </div> 
+    </div>
   );
 }

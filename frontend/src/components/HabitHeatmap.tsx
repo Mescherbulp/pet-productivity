@@ -111,7 +111,7 @@ export default function HabitHeatmap() {
   };
 
   return (
-    <div className="bg-gray-800 border border-gray-700 p-5 rounded-2xl mt-6">
+    <div className="h-full rounded-2xl border border-gray-700 bg-gray-800 p-5">
       <div className="heatmap-header">
         <div>
           <h3 className="text-lg font-bold text-white mb-1">Карта активности</h3>

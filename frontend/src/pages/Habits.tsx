@@ -125,7 +125,7 @@ export default function Habits() {
   if (isLoading) return <div className="text-center mt-10">Загрузка трекера...</div>;
 
   return (
-    <div className="flex flex-col h-full overflow-y-auto pb-20 p-4 space-y-6 scrollbar-hide">
+    <div className="mx-auto flex h-full w-full max-w-2xl flex-col space-y-6 overflow-y-auto p-4 pb-20 scrollbar-hide">
       
       <div className="text-center mb-2">
         <h2 className="text-2xl font-bold text-blue-400 flex items-center justify-center gap-2">
@@ -205,7 +205,7 @@ export default function Habits() {
                   const isCompleted = (habit.completed_dates || []).includes(day.dateStr);
                   
                   return (
-                    <div key={day.dateStr} className="flex flex-col items-center gap-1.5 flex-1">
+                    <div key={day.dateStr} className="flex max-w-[72px] flex-1 flex-col items-center gap-1.5">
                       <span className={`text-[10px] ${day.isToday ? 'text-blue-400 font-bold' : 'text-gray-500'}`}>
                         {day.label}
                       </span>
