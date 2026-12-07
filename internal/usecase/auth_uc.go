@@ -35,7 +35,17 @@ func normalizeEmail(email string) string {
 
 func isValidEmail(email string) bool {
 	addr, err := mail.ParseAddress(email)
-	return err == nil && addr.Address == email
+	if err != nil || addr.Address != email {
+		return false
+	}
+
+	// Требуем точку в домене, иначе «a@b» проходит RFC-проверку, но это не почта.
+	at := strings.LastIndex(email, "@")
+	if at < 1 {
+		return false
+	}
+	domain := email[at+1:]
+	return strings.Contains(domain, ".") && !strings.HasPrefix(domain, ".") && !strings.HasSuffix(domain, ".")
 }
 
 func (u *authUseCase) Register(ctx context.Context, email, password string) (*domain.User, error) {

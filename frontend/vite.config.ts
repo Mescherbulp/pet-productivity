@@ -43,6 +43,9 @@ export default defineConfig({
         target: 'http://localhost:8080',
         changeOrigin: true,
         secure: false,
+        // Caddy в проде срезает /api; повторяем это поведение в dev,
+        // чтобы пути совпадали с backend-роутами.
+        rewrite: (path) => path.replace(/^\/api/, ''),
       }
     }
   }

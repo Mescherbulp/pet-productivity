@@ -11,6 +11,14 @@ import (
 	"github.com/jackc/pgx/v5/pgtype"
 )
 
+type Budget struct {
+	ID           uuid.UUID          `json:"id"`
+	UserID       uuid.UUID          `json:"user_id"`
+	Tag          string             `json:"tag"`
+	MonthlyLimit pgtype.Numeric     `json:"monthly_limit"`
+	CreatedAt    pgtype.Timestamptz `json:"created_at"`
+}
+
 type Habit struct {
 	ID        uuid.UUID          `json:"id"`
 	UserID    uuid.UUID          `json:"user_id"`

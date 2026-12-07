@@ -118,6 +118,21 @@ func (q *Queries) CreateUser(ctx context.Context, arg CreateUserParams) (User, e
 	return i, err
 }
 
+const deleteBudget = `-- name: DeleteBudget :exec
+DELETE FROM budgets
+WHERE id = $1 AND user_id = $2
+`
+
+type DeleteBudgetParams struct {
+	ID     uuid.UUID `json:"id"`
+	UserID uuid.UUID `json:"user_id"`
+}
+
+func (q *Queries) DeleteBudget(ctx context.Context, arg DeleteBudgetParams) error {
+	_, err := q.db.Exec(ctx, deleteBudget, arg.ID, arg.UserID)
+	return err
+}
+
 const deleteHabit = `-- name: DeleteHabit :exec
 DELETE FROM habits 
 WHERE id = $1 AND user_id = $2
@@ -146,6 +161,34 @@ type DeleteTransactionParams struct {
 func (q *Queries) DeleteTransaction(ctx context.Context, arg DeleteTransactionParams) error {
 	_, err := q.db.Exec(ctx, deleteTransaction, arg.ID, arg.UserID)
 	return err
+}
+
+const getDaySummary = `-- name: GetDaySummary :one
+SELECT
+    COALESCE(SUM(CASE WHEN amount > 0 THEN amount ELSE 0 END), 0)::float8 AS income,
+    COALESCE(SUM(CASE WHEN amount < 0 THEN -amount ELSE 0 END), 0)::float8 AS expense
+FROM transactions
+WHERE user_id = $1
+  AND created_at >= $2
+  AND created_at < $3
+`
+
+type GetDaySummaryParams struct {
+	UserID    uuid.UUID          `json:"user_id"`
+	StartTime pgtype.Timestamptz `json:"start_time"`
+	EndTime   pgtype.Timestamptz `json:"end_time"`
+}
+
+type GetDaySummaryRow struct {
+	Income  float64 `json:"income"`
+	Expense float64 `json:"expense"`
+}
+
+func (q *Queries) GetDaySummary(ctx context.Context, arg GetDaySummaryParams) (GetDaySummaryRow, error) {
+	row := q.db.QueryRow(ctx, getDaySummary, arg.UserID, arg.StartTime, arg.EndTime)
+	var i GetDaySummaryRow
+	err := row.Scan(&i.Income, &i.Expense)
+	return i, err
 }
 
 const getExpensesByTag = `-- name: GetExpensesByTag :many
@@ -440,6 +483,69 @@ func (q *Queries) ListAllTransactions(ctx context.Context, userID uuid.UUID) ([]
 	return items, nil
 }
 
+const listBudgets = `-- name: ListBudgets :many
+SELECT
+    b.id,
+    b.user_id,
+    b.tag,
+    b.monthly_limit::float8 AS monthly_limit,
+    b.created_at,
+    COALESCE((
+        SELECT SUM(ABS(t.amount))::float8
+        FROM transactions t
+        WHERE t.user_id = b.user_id
+          AND t.amount < 0
+          AND b.tag = ANY(t.tags)
+          AND t.created_at >= $1
+          AND t.created_at < $2
+    ), 0)::float8 AS spent
+FROM budgets b
+WHERE b.user_id = $3
+ORDER BY b.created_at ASC
+`
+
+type ListBudgetsParams struct {
+	StartTime pgtype.Timestamptz `json:"start_time"`
+	EndTime   pgtype.Timestamptz `json:"end_time"`
+	UserID    uuid.UUID          `json:"user_id"`
+}
+
+type ListBudgetsRow struct {
+	ID           uuid.UUID          `json:"id"`
+	UserID       uuid.UUID          `json:"user_id"`
+	Tag          string             `json:"tag"`
+	MonthlyLimit float64            `json:"monthly_limit"`
+	CreatedAt    pgtype.Timestamptz `json:"created_at"`
+	Spent        float64            `json:"spent"`
+}
+
+func (q *Queries) ListBudgets(ctx context.Context, arg ListBudgetsParams) ([]ListBudgetsRow, error) {
+	rows, err := q.db.Query(ctx, listBudgets, arg.StartTime, arg.EndTime, arg.UserID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []ListBudgetsRow
+	for rows.Next() {
+		var i ListBudgetsRow
+		if err := rows.Scan(
+			&i.ID,
+			&i.UserID,
+			&i.Tag,
+			&i.MonthlyLimit,
+			&i.CreatedAt,
+			&i.Spent,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const listHabits = `-- name: ListHabits :many
 SELECT id, user_id, title, points, created_at
 FROM habits
@@ -612,4 +718,38 @@ type UpdateHabitParams struct {
 func (q *Queries) UpdateHabit(ctx context.Context, arg UpdateHabitParams) error {
 	_, err := q.db.Exec(ctx, updateHabit, arg.ID, arg.UserID, arg.Title)
 	return err
+}
+
+const upsertBudget = `-- name: UpsertBudget :one
+INSERT INTO budgets (user_id, tag, monthly_limit)
+VALUES ($1, $2, $3)
+ON CONFLICT (user_id, tag) DO UPDATE SET monthly_limit = EXCLUDED.monthly_limit
+RETURNING id, user_id, tag, monthly_limit::float8 AS monthly_limit, created_at
+`
+
+type UpsertBudgetParams struct {
+	UserID       uuid.UUID      `json:"user_id"`
+	Tag          string         `json:"tag"`
+	MonthlyLimit pgtype.Numeric `json:"monthly_limit"`
+}
+
+type UpsertBudgetRow struct {
+	ID           uuid.UUID          `json:"id"`
+	UserID       uuid.UUID          `json:"user_id"`
+	Tag          string             `json:"tag"`
+	MonthlyLimit float64            `json:"monthly_limit"`
+	CreatedAt    pgtype.Timestamptz `json:"created_at"`
+}
+
+func (q *Queries) UpsertBudget(ctx context.Context, arg UpsertBudgetParams) (UpsertBudgetRow, error) {
+	row := q.db.QueryRow(ctx, upsertBudget, arg.UserID, arg.Tag, arg.MonthlyLimit)
+	var i UpsertBudgetRow
+	err := row.Scan(
+		&i.ID,
+		&i.UserID,
+		&i.Tag,
+		&i.MonthlyLimit,
+		&i.CreatedAt,
+	)
+	return i, err
 }

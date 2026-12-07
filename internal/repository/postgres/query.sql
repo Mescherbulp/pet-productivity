@@ -149,3 +149,42 @@ ORDER BY completed_date;
 SELECT description, tags
 FROM transactions
 WHERE user_id = $1 AND cardinality(tags) > 0;
+
+-- name: ListBudgets :many
+SELECT
+    b.id,
+    b.user_id,
+    b.tag,
+    b.monthly_limit::float8 AS monthly_limit,
+    b.created_at,
+    COALESCE((
+        SELECT SUM(ABS(t.amount))::float8
+        FROM transactions t
+        WHERE t.user_id = b.user_id
+          AND t.amount < 0
+          AND b.tag = ANY(t.tags)
+          AND t.created_at >= sqlc.arg(start_time)
+          AND t.created_at < sqlc.arg(end_time)
+    ), 0)::float8 AS spent
+FROM budgets b
+WHERE b.user_id = sqlc.arg(user_id)
+ORDER BY b.created_at ASC;
+
+-- name: UpsertBudget :one
+INSERT INTO budgets (user_id, tag, monthly_limit)
+VALUES ($1, $2, $3)
+ON CONFLICT (user_id, tag) DO UPDATE SET monthly_limit = EXCLUDED.monthly_limit
+RETURNING id, user_id, tag, monthly_limit::float8 AS monthly_limit, created_at;
+
+-- name: DeleteBudget :exec
+DELETE FROM budgets
+WHERE id = $1 AND user_id = $2;
+
+-- name: GetDaySummary :one
+SELECT
+    COALESCE(SUM(CASE WHEN amount > 0 THEN amount ELSE 0 END), 0)::float8 AS income,
+    COALESCE(SUM(CASE WHEN amount < 0 THEN -amount ELSE 0 END), 0)::float8 AS expense
+FROM transactions
+WHERE user_id = sqlc.arg(user_id)
+  AND created_at >= sqlc.arg(start_time)
+  AND created_at < sqlc.arg(end_time);

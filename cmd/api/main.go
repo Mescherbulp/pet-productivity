@@ -63,12 +63,29 @@ func main() {
 	habitUC := usecase.NewHabitUseCase(repo)
 	habitHandler := delivery.NewHabitHandler(habitUC)
 
+	// Инициализируем бюджеты по тегам
+	budgetUC := usecase.NewBudgetUseCase(repo)
+	budgetHandler := delivery.NewBudgetHandler(budgetUC)
+
 	// 4. Настраиваем роутер (chi)
 	r := chi.NewRouter()
 	r.Use(chi_middleware.Logger) // Обрати внимание: встроенный мидлварь chi я тут назвал chi_middleware (или просто middleware, если импорты не конфликтуют)
 	r.Use(chi_middleware.Recoverer)
 
 	// Публичные роуты (доступны всем)
+	r.Get("/healthz", func(w http.ResponseWriter, r *http.Request) {
+		ctx, cancel := context.WithTimeout(r.Context(), 2*time.Second)
+		defer cancel()
+
+		if err := dbPool.Ping(ctx); err != nil {
+			http.Error(w, "database unavailable", http.StatusServiceUnavailable)
+			return
+		}
+
+		w.WriteHeader(http.StatusOK)
+		_, _ = w.Write([]byte("ok"))
+	})
+
 	authHandler.RegisterRoutes(r)
 
 	// --- Защищенные роуты ---
@@ -85,6 +102,7 @@ func main() {
 		// Все роуты внутри этого блока требуют авторизации
 		r.Route("/finance", func(r chi.Router) {
 			financeHandler.RegisterRoutes(r)
+			budgetHandler.RegisterRoutes(r)
 		})
 
 		r.Route("/pomodoro", func(r chi.Router) {

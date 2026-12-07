@@ -7,6 +7,7 @@ import (
 	"sort"
 	"strconv"
 	"strings"
+	"time"
 
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5/pgtype"
@@ -308,4 +309,17 @@ func (u *financeUseCase) SuggestTags(ctx context.Context, userID uuid.UUID, inpu
 	}
 
 	return result, nil
+}
+
+func (u *financeUseCase) GetDaySummary(ctx context.Context, userID uuid.UUID, startTime, endTime time.Time) (*domain.DaySummary, error) {
+	row, err := u.repo.GetDaySummary(ctx, postgres.GetDaySummaryParams{
+		UserID:    userID,
+		StartTime: pgtype.Timestamptz{Time: startTime, Valid: true},
+		EndTime:   pgtype.Timestamptz{Time: endTime, Valid: true},
+	})
+	if err != nil {
+		return nil, err
+	}
+
+	return &domain.DaySummary{Income: row.Income, Expense: row.Expense}, nil
 }

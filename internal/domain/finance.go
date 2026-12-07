@@ -38,12 +38,19 @@ type TagCount struct {
 	Count int32  `json:"count"`
 }
 
+// DaySummary — суммы по одному дню для разделителя в ленте.
+type DaySummary struct {
+	Income  float64 `json:"income"`
+	Expense float64 `json:"expense"`
+}
+
 // Интерфейс репозитория (БД)
 type FinanceRepository interface {
 	CreateTransaction(ctx context.Context, arg postgres.CreateTransactionParams) (postgres.Transaction, error)
 	ListTransactionsPage(ctx context.Context, arg postgres.ListTransactionsPageParams) ([]postgres.Transaction, error)
 	ListAllTransactions(ctx context.Context, userID uuid.UUID) ([]postgres.Transaction, error)
 	ListTags(ctx context.Context, userID uuid.UUID) ([]postgres.ListTagsRow, error)
+	GetDaySummary(ctx context.Context, arg postgres.GetDaySummaryParams) (postgres.GetDaySummaryRow, error)
 }
 
 // Интерфейс бизнес-логики
@@ -52,6 +59,7 @@ type FinanceUseCase interface {
 	GetTransactions(ctx context.Context, userID uuid.UUID, query TransactionQuery) (*TransactionPage, error)
 	GetAllTransactions(ctx context.Context, userID uuid.UUID) ([]Transaction, error)
 	GetTags(ctx context.Context, userID uuid.UUID) ([]TagCount, error)
+	GetDaySummary(ctx context.Context, userID uuid.UUID, startTime, endTime time.Time) (*DaySummary, error)
 
 	DeleteTransaction(ctx context.Context, userID, txID uuid.UUID) error
 	SuggestTags(ctx context.Context, userID uuid.UUID, input string) ([]string, error)

@@ -1,5 +1,5 @@
 import { Outlet, NavLink } from 'react-router-dom';
-import { Wallet, Timer, Target, BarChart2 } from 'lucide-react';
+import { Wallet, Timer, Target, BarChart2, PiggyBank } from 'lucide-react';
 
 const NAV_ITEMS = [
   {
@@ -29,6 +29,13 @@ const NAV_ITEMS = [
     icon: BarChart2,
     mobileActive: 'text-purple-400',
     desktopActive: 'border-purple-500/20 bg-purple-500/10 text-purple-300',
+  },
+  {
+    to: '/budgets',
+    label: 'Бюджеты',
+    icon: PiggyBank,
+    mobileActive: 'text-amber-400',
+    desktopActive: 'border-amber-500/20 bg-amber-500/10 text-amber-300',
   },
 ];
 

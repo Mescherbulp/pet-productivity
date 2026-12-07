@@ -26,6 +26,7 @@ const getLast7Days = () => {
 export default function Habits() {
   const [habits, setHabits] = useState<Habit[]>([]);
   const [isLoading, setIsLoading] = useState(true);
+  const [error, setError] = useState<string | null>(null);
   const [newTitle, setNewTitle] = useState('');
   
   const days = getLast7Days();
@@ -34,11 +35,14 @@ export default function Habits() {
   const [editTitle, setEditTitle] = useState('');
 
   const fetchHabits = useCallback(async () => {
+    setIsLoading(true);
     try {
       const data = await getHabits();
       setHabits(data || []);
-    } catch (error) {
-      console.error('Failed to load habits', error);
+      setError(null);
+    } catch (err) {
+      console.error('Failed to load habits', err);
+      setError('Не удалось загрузить привычки');
     } finally {
       setIsLoading(false);
     }
@@ -60,6 +64,7 @@ export default function Habits() {
       setNewTitle('');
     } catch (error) {
       console.error('Failed to create habit', error);
+      toast.error('Не удалось добавить привычку');
     }
   };
 
@@ -123,6 +128,21 @@ export default function Habits() {
   };
 
   if (isLoading) return <div className="text-center mt-10">Загрузка трекера...</div>;
+
+  if (error) {
+    return (
+      <div className="mt-10 flex flex-col items-center gap-3 px-4 text-center">
+        <p className="text-sm text-gray-400">{error}</p>
+        <button
+          type="button"
+          onClick={() => void fetchHabits()}
+          className="rounded-xl border border-gray-700 bg-gray-800 px-4 py-2 text-sm font-semibold text-gray-200 transition-colors hover:bg-gray-700"
+        >
+          Повторить
+        </button>
+      </div>
+    );
+  }
 
   return (
     <div className="mx-auto flex h-full w-full max-w-2xl flex-col space-y-6 overflow-y-auto p-4 pb-20 scrollbar-hide">

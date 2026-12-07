@@ -53,7 +53,11 @@ services:
     environment:
       - HTTP_PORT=8080
       - PG_URL=postgres://${DB_USER:-postgres}:${DB_PASSWORD:-secret}@db:5432/${DB_NAME:-productivity}?sslmode=disable
-      - JWT_SECRET=${JWT_SECRET:-super-secret-key-change-in-production}
+    healthcheck:
+      test: ["CMD", "wget", "-qO-", "http://localhost:8080/healthz"]
+      interval: 10s
+      timeout: 3s
+      retries: 5
     networks:
       - app_network
 
@@ -63,6 +67,31 @@ services:
       dockerfile: deploy/Dockerfile.frontend
     container_name: prod_frontend
     restart: unless-stopped
+    networks:
+      - app_network
+
+  # Ежедневные бэкапы БД в ./backups (хранятся BACKUP_KEEP_DAYS дней).
+  backup:
+    image: postgres:15-alpine
+    container_name: prod_backup
+    restart: unless-stopped
+    depends_on:
+      db:
+        condition: service_healthy
+    env_file:
+      - .env
+    environment:
+      PGHOST: db
+      PGPORT: 5432
+      PGUSER: ${DB_USER:-postgres}
+      PGPASSWORD: ${DB_PASSWORD:-secret}
+      PGDATABASE: ${DB_NAME:-productivity}
+      BACKUP_INTERVAL_HOURS: ${BACKUP_INTERVAL_HOURS:-24}
+      BACKUP_KEEP_DAYS: ${BACKUP_KEEP_DAYS:-7}
+    volumes:
+      - ./backups:/backups
+      - ./deploy/backup.sh:/backup.sh:ro
+    entrypoint: ["/bin/sh", "/backup.sh"]
     networks:
       - app_network
 
@@ -76,8 +105,10 @@ services:
     volumes:
       - ./deploy/Caddyfile:/etc/caddy/Caddyfile
     depends_on:
-      - backend
-      - frontend
+      backend:
+        condition: service_healthy
+      frontend:
+        condition: service_started
     networks:
       - app_network
 

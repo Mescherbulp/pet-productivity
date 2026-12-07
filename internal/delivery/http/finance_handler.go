@@ -29,6 +29,7 @@ func (h *FinanceHandler) RegisterRoutes(r chi.Router) {
 	r.Get("/transactions", h.GetTransactions)
 	r.Get("/tags", h.GetTags)
 	r.Get("/transactions/export", h.ExportTransactionsCSV)
+	r.Get("/transactions/day", h.GetDaySummary)
 	r.Get("/transactions/suggest", h.SuggestTags)
 	r.Delete("/transactions/{id}", h.DeleteTransaction)
 }
@@ -123,6 +124,37 @@ func (h *FinanceHandler) GetTransactions(w http.ResponseWriter, r *http.Request)
 
 	w.Header().Set("Content-Type", "application/json")
 	json.NewEncoder(w).Encode(page)
+}
+
+func (h *FinanceHandler) GetDaySummary(w http.ResponseWriter, r *http.Request) {
+	userID := r.Context().Value(middleware.UserIDKey).(uuid.UUID)
+
+	rawDate := r.URL.Query().Get("date")
+	timezone := r.URL.Query().Get("tz")
+	if timezone == "" {
+		timezone = "UTC"
+	}
+
+	location, err := time.LoadLocation(timezone)
+	if err != nil {
+		http.Error(w, "Invalid timezone", http.StatusBadRequest)
+		return
+	}
+
+	dayStart, err := time.ParseInLocation("2006-01-02", rawDate, location)
+	if err != nil {
+		http.Error(w, "Invalid date, expected YYYY-MM-DD", http.StatusBadRequest)
+		return
+	}
+
+	summary, err := h.financeUC.GetDaySummary(r.Context(), userID, dayStart, dayStart.AddDate(0, 0, 1))
+	if err != nil {
+		http.Error(w, err.Error(), http.StatusInternalServerError)
+		return
+	}
+
+	w.Header().Set("Content-Type", "application/json")
+	json.NewEncoder(w).Encode(summary)
 }
 
 func (h *FinanceHandler) GetTags(w http.ResponseWriter, r *http.Request) {

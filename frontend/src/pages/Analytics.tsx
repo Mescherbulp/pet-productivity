@@ -1,11 +1,12 @@
 import { useState, useEffect } from 'react';
-import { BarChart2, TrendingUp, TrendingDown, Brain, Star, LogOut, Download, ChevronLeft, ChevronRight } from 'lucide-react';
+import { BarChart2, TrendingUp, TrendingDown, Brain, Star, LogOut, Download, ChevronLeft, ChevronRight, RefreshCw } from 'lucide-react';
 import { PieChart, Pie, Cell, ResponsiveContainer, Tooltip, Legend } from 'recharts';
 import { getSummary, type AnalyticsSummary } from '../api/analytics';
 import { exportTransactionsCsv } from '../api/finance';
 import { useAuth } from '../context/AuthContext';
 import HabitHeatmap from '../components/HabitHeatmap';
 import '../components/HabitHeatmap.css';
+import { formatMoney } from '../lib/format';
 import toast from 'react-hot-toast';
 
 const COLORS = ['#3b82f6', '#10b981', '#f59e0b', '#ef4444', '#8b5cf6', '#ec4899', '#06b6d4', '#64748b'];
@@ -27,6 +28,8 @@ export default function Analytics() {
   const [summary, setSummary] = useState<AnalyticsSummary | null>(null);
   const [isLoading, setIsLoading] = useState(true);
   const [isRefreshing, setIsRefreshing] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const [reloadKey, setReloadKey] = useState(0);
   const [selectedMonth, setSelectedMonth] = useState(CURRENT_MONTH);
   const { logout } = useAuth(); // Берем функцию выхода из контекста
 
@@ -35,12 +38,16 @@ export default function Analytics() {
 
     // eslint-disable-next-line react-hooks/set-state-in-effect
     setIsRefreshing(true);
+    setError(null);
 
     getSummary(formatMonthKey(selectedMonth))
       .then(data => {
         if (!cancelled) setSummary(data);
       })
-      .catch(console.error)
+      .catch((err) => {
+        console.error(err);
+        if (!cancelled) setError('Не удалось загрузить сводку');
+      })
       .finally(() => {
         if (!cancelled) {
           setIsLoading(false);
@@ -51,7 +58,13 @@ export default function Analytics() {
     return () => {
       cancelled = true;
     };
-  }, [selectedMonth]);
+  }, [selectedMonth, reloadKey]);
+
+  const retry = () => {
+    setError(null);
+    setIsLoading(true);
+    setReloadKey((key) => key + 1);
+  };
 
   const monthLabel = monthLabelFormatter.format(selectedMonth);
   const isCurrentMonth = formatMonthKey(selectedMonth) === CURRENT_MONTH_KEY;
@@ -69,7 +82,22 @@ export default function Analytics() {
     }
   };
 
-  if (isLoading || !summary) return <div className="mt-10 text-center">Сбор данных...</div>;
+  if (isLoading && !summary) return <div className="mt-10 text-center">Сбор данных...</div>;
+
+  if (!summary) {
+    return (
+      <div className="mt-10 flex flex-col items-center gap-3 text-center">
+        <p className="text-sm text-gray-400">{error ?? 'Не удалось загрузить сводку'}</p>
+        <button
+          type="button"
+          onClick={retry}
+          className="inline-flex items-center gap-2 rounded-xl border border-gray-700 bg-gray-800 px-4 py-2 text-sm font-semibold text-gray-200 transition-colors hover:bg-gray-700"
+        >
+          <RefreshCw size={16} /> Повторить
+        </button>
+      </div>
+    );
+  }
 
   return (
     <div className="flex h-full flex-col overflow-y-auto p-4 pb-20 scrollbar-hide lg:p-0 lg:pb-0">
@@ -131,6 +159,19 @@ export default function Analytics() {
         </button>
       </div>
 
+      {error && (
+        <div className="mb-4 flex items-center justify-center gap-2 rounded-xl border border-red-900/40 bg-red-500/10 px-3 py-2 text-xs text-red-300">
+          {error}
+          <button
+            type="button"
+            onClick={retry}
+            className="inline-flex items-center gap-1 rounded-full border border-red-500/30 px-2 py-0.5 font-semibold transition-colors hover:bg-red-500/20"
+          >
+            <RefreshCw size={12} /> Повторить
+          </button>
+        </div>
+      )}
+
       {/* Дашборд: на мобильных — лента, на широких экранах — сетка на один экран */}
       <div className={`grid grid-cols-2 gap-4 transition-opacity xl:grid-cols-4 xl:gap-5 ${isRefreshing ? 'opacity-60' : 'opacity-100'}`}>
         {/* Доходы */}
@@ -139,7 +180,7 @@ export default function Analytics() {
             <TrendingUp size={18} />
             <span className="text-sm font-medium">Доходы (мес)</span>
           </div>
-          <div className="text-xl font-bold text-white">{summary.income_this_month} ₽</div>
+          <div className="text-xl font-bold text-white">{formatMoney(summary.income_this_month)}</div>
         </div>
 
         {/* Расходы */}
@@ -148,7 +189,7 @@ export default function Analytics() {
             <TrendingDown size={18} />
             <span className="text-sm font-medium">Расходы (мес)</span>
           </div>
-          <div className="text-xl font-bold text-white">{summary.expense_this_month} ₽</div>
+          <div className="text-xl font-bold text-white">{formatMoney(summary.expense_this_month)}</div>
         </div>
 
         {/* График расходов — сразу под доходами и расходами на мобильных */}
@@ -175,7 +216,7 @@ export default function Analytics() {
                     ))}
                   </Pie>
                   <Tooltip
-                    formatter={(value: number) => [`${value} ₽`, 'Сумма']}
+                    formatter={(value: number) => [formatMoney(value), 'Сумма']}
                     contentStyle={{ backgroundColor: '#1f2937', borderColor: '#374151', color: '#fff', borderRadius: '8px' }}
                     itemStyle={{ color: '#fff' }}
                   />

@@ -1,5 +1,5 @@
-import { useState, useEffect, useLayoutEffect, useRef, useCallback } from 'react';
-import { Send, TrendingDown, TrendingUp, Trash2, WifiOff, Cloud, X } from 'lucide-react';
+import { Fragment, useState, useEffect, useLayoutEffect, useMemo, useRef, useCallback } from 'react';
+import { Send, TrendingDown, TrendingUp, Trash2, WifiOff, Cloud, X, RefreshCw } from 'lucide-react';
 import toast from 'react-hot-toast';
 import {
   getTransactions,
@@ -7,11 +7,13 @@ import {
   suggestTags,
   deleteTransaction,
   getTags,
+  getDaySummary,
   type Transaction,
   type TagCount,
 } from '../api/finance';
 import { getOfflineQueue, addToOfflineQueue, removeFromOfflineQueue } from '../api/offlineQueue';
 import { ApiError } from '../api/client';
+import { formatMoney, formatDayLabel, toDayKey } from '../lib/format';
 
 type FinanceTransaction = Transaction & { isOffline?: boolean };
 
@@ -71,6 +73,83 @@ function TagCloud({ tags, activeTag, maxTagCount, onSelect, onReset, variant }: 
   );
 }
 
+function DayDivider({
+  dayKey,
+  label,
+  income,
+  expense,
+}: {
+  dayKey: string;
+  label: string;
+  income: number;
+  expense: number;
+}) {
+  const [isOpen, setIsOpen] = useState(false);
+  const [summary, setSummary] = useState<{ income: number; expense: number } | null>(null);
+  const [isLoading, setIsLoading] = useState(false);
+
+  const toggle = async () => {
+    const next = !isOpen;
+    setIsOpen(next);
+
+    if (!next || summary || isLoading) return;
+
+    setIsLoading(true);
+    try {
+      setSummary(await getDaySummary(dayKey));
+    } catch (error) {
+      console.error('Не удалось загрузить сумму за день', error);
+      // Показываем хотя бы суммы по уже загруженной части ленты.
+      setSummary({ income, expense });
+    } finally {
+      setIsLoading(false);
+    }
+  };
+
+  const totals = summary ?? { income, expense };
+  const hasIncome = totals.income > 0;
+  const hasExpense = totals.expense > 0;
+
+  return (
+    <div className="flex items-center gap-3 py-1">
+      <div className="h-px flex-1 bg-gray-800" />
+      <div className="relative">
+        {isOpen && (
+          <div className="absolute bottom-full left-1/2 z-10 mb-2 -translate-x-1/2 whitespace-nowrap rounded-xl border border-gray-700 bg-gray-900 px-3 py-1.5 text-xs shadow-xl">
+            {isLoading && !summary ? (
+              <span className="text-gray-400">Считаю...</span>
+            ) : hasIncome || hasExpense ? (
+              <>
+                {hasExpense && <span className="text-red-400">−{formatMoney(totals.expense)}</span>}
+                {hasIncome && (
+                  <span className={hasExpense ? 'ml-2 text-emerald-400' : 'text-emerald-400'}>
+                    +{formatMoney(totals.income)}
+                  </span>
+                )}
+              </>
+            ) : (
+              <span className="text-gray-400">Нет трат</span>
+            )}
+          </div>
+        )}
+        <button
+          type="button"
+          onClick={() => void toggle()}
+          className={`rounded-full border px-3 py-1 text-[11px] font-medium transition-colors ${
+            isOpen
+              ? 'border-blue-500/40 bg-blue-500/10 text-blue-200'
+              : 'border-gray-700/70 bg-gray-900/60 text-gray-400 hover:text-gray-200'
+          }`}
+          title="Показать сумму за день"
+        >
+          {label}
+        </button>
+      </div>
+      <div className="h-px flex-1 bg-gray-800" />
+    </div>
+  );
+}
+
 export default function Finance() {
   const [transactions, setTransactions] = useState<FinanceTransaction[]>([]);
   const [inputText, setInputText] = useState('');
@@ -86,11 +165,30 @@ export default function Finance() {
   // Пагинация
   const [hasMore, setHasMore] = useState(false);
   const [isLoadingMore, setIsLoadingMore] = useState(false);
+  const [loadError, setLoadError] = useState(false);
 
   const scrollContainerRef = useRef<HTMLDivElement>(null);
   const scrollToBottomRef = useRef(false);
   const scrollAnchorRef = useRef<{ height: number; top: number } | null>(null);
   const listVersionRef = useRef(0);
+
+  // Суммы по дням для разделителей в ленте
+  const dayTotals = useMemo(() => {
+    const totals = new Map<string, { income: number; expense: number }>();
+
+    for (const tx of transactions) {
+      const key = toDayKey(new Date(tx.created_at));
+      const entry = totals.get(key) ?? { income: 0, expense: 0 };
+      if (tx.amount >= 0) {
+        entry.income += tx.amount;
+      } else {
+        entry.expense += Math.abs(tx.amount);
+      }
+      totals.set(key, entry);
+    }
+
+    return totals;
+  }, [transactions]);
 
   const scrollToBottom = useCallback(() => {
     const container = scrollContainerRef.current;
@@ -143,11 +241,13 @@ export default function Finance() {
 
       setTransactions([...serverTxs, ...offlineTxs]);
       setHasMore(page.has_more);
+      setLoadError(false);
     } catch (error) {
       if (version !== listVersionRef.current) return;
       console.error('Failed to load online transactions, loading offline only', error);
       setTransactions(getParsedOfflineTxs(tag));
       setHasMore(false);
+      setLoadError(true);
     } finally {
       if (version === listVersionRef.current) {
         setIsLoading(false);
@@ -186,6 +286,7 @@ export default function Finance() {
     } catch (error) {
       scrollAnchorRef.current = null;
       console.error('Не удалось загрузить более ранние траты', error);
+      setLoadError(true);
     } finally {
       if (version === listVersionRef.current) {
         setIsLoadingMore(false);
@@ -430,6 +531,20 @@ export default function Finance() {
           </div>
         )}
 
+        {/* Не удалось обновить ленту */}
+        {isOnline && loadError && (
+          <div className="flex items-center justify-center gap-2 border-b border-red-900/40 bg-red-500/10 px-3 py-1.5 text-xs text-red-300">
+            Не удалось обновить ленту
+            <button
+              type="button"
+              onClick={() => void fetchLatest(activeTag)}
+              className="inline-flex items-center gap-1 rounded-full border border-red-500/30 px-2 py-0.5 font-semibold transition-colors hover:bg-red-500/20"
+            >
+              <RefreshCw size={12} /> Повторить
+            </button>
+          </div>
+        )}
+
         {/* Лента транзакций */}
         <div
           ref={scrollContainerRef}
@@ -450,58 +565,73 @@ export default function Finance() {
                     : 'Это все траты'}
               </div>
 
-              {transactions.map((tx) => {
+              {transactions.map((tx, index) => {
                 const isIncome = tx.amount > 0;
+                const txDate = new Date(tx.created_at);
+                const dayKey = toDayKey(txDate);
+                const previousDayKey = index > 0 ? toDayKey(new Date(transactions[index - 1].created_at)) : null;
+                const showDayDivider = dayKey !== previousDayKey;
+                const totals = dayTotals.get(dayKey) ?? { income: 0, expense: 0 };
+
                 return (
-                  <div
-                    key={tx.id}
-                    className={`group relative max-w-[85%] rounded-2xl p-3 lg:max-w-md ${
-                      isIncome
-                        ? 'mr-auto self-start border border-emerald-800/50 bg-emerald-900/40'
-                        : 'ml-auto self-end border border-gray-700 bg-gray-800'
-                    } ${tx.isOffline ? 'border-dashed opacity-60' : ''}`} /* <-- Офлайн транзакции полупрозрачные и пунктирные */
-                  >
-                    <button
-                      onClick={() => handleDelete(tx.id, tx.isOffline)}
-                      className={`absolute top-1/2 -translate-y-1/2 rounded-full bg-red-500/10 p-2 text-red-400 opacity-0 transition-opacity group-hover:opacity-100 ${
-                        isIncome ? '-right-10' : '-left-10'
-                      }`}
-                    >
-                      <Trash2 size={18} />
-                    </button>
-
-                    <div className="mb-1 flex items-center gap-2">
-                      {isIncome ? <TrendingUp size={16} className="text-emerald-400"/> : <TrendingDown size={16} className="text-red-400"/>}
-                      <span className={`text-lg font-bold ${isIncome ? 'text-emerald-400' : 'text-gray-100'}`}>
-                        {tx.amount} ₽
-                      </span>
-                      {tx.isOffline && <Cloud size={14} className="ml-auto text-gray-500" aria-label="Ожидает отправки" />}
-                    </div>
-
-                    <p className="text-sm text-gray-300">{tx.description}</p>
-
-                    {tx.tags && tx.tags.length > 0 && (
-                      <div className="mt-2 flex flex-wrap gap-1">
-                        {tx.tags.map(tag => (
-                          <button
-                            key={tag}
-                            type="button"
-                            onClick={() => handleTagClick(tag)}
-                            className={`rounded-full px-2 py-0.5 text-xs transition-colors ${
-                              activeTag === tag
-                                ? 'bg-blue-500 text-white'
-                                : 'bg-gray-900 text-blue-400 hover:bg-gray-700'
-                            }`}
-                          >
-                            #{tag}
-                          </button>
-                        ))}
-                      </div>
+                  <Fragment key={tx.id}>
+                    {showDayDivider && (
+                      <DayDivider
+                        dayKey={dayKey}
+                        label={formatDayLabel(txDate)}
+                        income={totals.income}
+                        expense={totals.expense}
+                      />
                     )}
-                    <div className="mt-1 text-right text-[10px] text-gray-500">
-                      {new Date(tx.created_at).toLocaleTimeString([], {hour: '2-digit', minute:'2-digit'})}
+                    <div
+                      className={`group relative max-w-[85%] rounded-2xl p-3 lg:max-w-md ${
+                        isIncome
+                          ? 'mr-auto self-start border border-emerald-800/50 bg-emerald-900/40'
+                          : 'ml-auto self-end border border-gray-700 bg-gray-800'
+                      } ${tx.isOffline ? 'border-dashed opacity-60' : ''}`} /* <-- Офлайн транзакции полупрозрачные и пунктирные */
+                    >
+                      <button
+                        onClick={() => handleDelete(tx.id, tx.isOffline)}
+                        className={`absolute top-1/2 -translate-y-1/2 rounded-full bg-red-500/10 p-2 text-red-400 opacity-0 transition-opacity group-hover:opacity-100 ${
+                          isIncome ? '-right-10' : '-left-10'
+                        }`}
+                      >
+                        <Trash2 size={18} />
+                      </button>
+
+                      <div className="mb-1 flex items-center gap-2">
+                        {isIncome ? <TrendingUp size={16} className="text-emerald-400"/> : <TrendingDown size={16} className="text-red-400"/>}
+                        <span className={`text-lg font-bold ${isIncome ? 'text-emerald-400' : 'text-gray-100'}`}>
+                          {formatMoney(tx.amount)}
+                        </span>
+                        {tx.isOffline && <Cloud size={14} className="ml-auto text-gray-500" aria-label="Ожидает отправки" />}
+                      </div>
+
+                      <p className="text-sm text-gray-300">{tx.description}</p>
+
+                      {tx.tags && tx.tags.length > 0 && (
+                        <div className="mt-2 flex flex-wrap gap-1">
+                          {tx.tags.map(tag => (
+                            <button
+                              key={tag}
+                              type="button"
+                              onClick={() => handleTagClick(tag)}
+                              className={`rounded-full px-2 py-0.5 text-xs transition-colors ${
+                                activeTag === tag
+                                  ? 'bg-blue-500 text-white'
+                                  : 'bg-gray-900 text-blue-400 hover:bg-gray-700'
+                              }`}
+                            >
+                              #{tag}
+                            </button>
+                          ))}
+                        </div>
+                      )}
+                      <div className="mt-1 text-right text-[10px] text-gray-500">
+                        {txDate.toLocaleTimeString([], {hour: '2-digit', minute:'2-digit'})}
+                      </div>
                     </div>
-                  </div>
+                  </Fragment>
                 );
               })}
             </>

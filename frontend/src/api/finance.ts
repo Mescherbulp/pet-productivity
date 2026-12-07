@@ -25,6 +25,21 @@ export interface GetTransactionsParams {
   beforeId?: string;
 }
 
+const clientTimezone = Intl.DateTimeFormat().resolvedOptions().timeZone;
+
+export interface DaySummary {
+  income: number;
+  expense: number;
+}
+
+/** Точные суммы за день по всей БД (не только по загруженной странице). */
+export const getDaySummary = async (dayKey: string): Promise<DaySummary> => {
+  const search = new URLSearchParams();
+  search.set('date', dayKey);
+  search.set('tz', clientTimezone);
+  return fetchClient(`/finance/transactions/day?${search.toString()}`);
+};
+
 export const getTransactions = async (params: GetTransactionsParams = {}): Promise<TransactionPage> => {
   const search = new URLSearchParams();
   search.set('limit', String(params.limit ?? 50));

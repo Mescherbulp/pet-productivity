@@ -7,6 +7,7 @@ import Pomodoro from './pages/Pomodoro';
 import Layout from './components/Layout';
 import Habits from './pages/Habits';
 import Analytics from './pages/Analytics';
+import Budgets from './pages/Budgets';
 
 // Компонент-обертка для защиты приватных роутов
 function PrivateRoute({ children }: { children: React.ReactNode }) {
@@ -44,6 +45,7 @@ function AppRoutes() {
         <Route path="/analytics" element={<Analytics />} />
         <Route path="/habits" element={<Habits />} />
         <Route path="/pomodoro" element={<Pomodoro />} />
+        <Route path="/budgets" element={<Budgets />} />
       </Route>
 
       <Route path="*" element={<Navigate to="/" replace />} />
